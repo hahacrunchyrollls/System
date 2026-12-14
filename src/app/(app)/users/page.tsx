@@ -10,6 +10,10 @@ export const metadata: Metadata = { title: "User accounts" };
 export default async function UsersPage() {
   await requireModuleView("users");
   const db = getDb();
+  // The bootstrapped administrator lives in the environment and is managed
+  // there, so it is not listed. Other accounts are all shown, including any
+  // additional administrators the operator creates.
+  const envAdmin = process.env.ADMIN_USERNAME?.trim() ?? "";
 
   const users = await db<
     Array<{
@@ -23,6 +27,7 @@ export default async function UsersPage() {
   >`
     select user_id, full_name, username, role, status, created_at
     from users
+    where lower(username) <> lower(${envAdmin || "\u0000"})
     order by user_id
   `;
 
@@ -38,7 +43,8 @@ export default async function UsersPage() {
 
       <DemoNotice>
         User roles control which modules and actions are available. Passwords
-        are stored as scrypt hashes, never as plain text.
+        are stored as scrypt hashes, never as plain text. The environment
+        administrator is managed outside this screen and is not listed.
       </DemoNotice>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">

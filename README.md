@@ -176,7 +176,8 @@ in the environment.
 
 Public sign-up is disabled: only an administrator can create accounts, from
 **User Accounts**, where the role is chosen and the account can be deactivated
-later.
+later. The environment administrator is not listed there; it is managed by the
+environment only.
 
 ## Implementation coverage (per project directive)
 

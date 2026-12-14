@@ -83,7 +83,7 @@ export function UsersManager({ users }: { users: UserRow[] }) {
             </thead>
             <tbody className="divide-y divide-stone-100">
               {users.length === 0 ? (
-                <EmptyRow colSpan={5} message="No user accounts." />
+                <EmptyRow colSpan={5} message="No operator accounts yet — create one above." />
               ) : (
                 users.map((user) => (
                   <tr key={user.user_id} className="hover:bg-stone-50/60">
