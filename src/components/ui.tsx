@@ -1,16 +1,6 @@
 import type { ReactNode } from "react";
 import type { Tone } from "@/lib/utils";
 
-const TONE_CLASSES: Record<Tone, string> = {
-  green: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
-  red: "bg-red-50 text-red-700 ring-red-600/20",
-  amber: "bg-amber-50 text-amber-700 ring-amber-600/20",
-  blue: "bg-sky-50 text-sky-700 ring-sky-600/20",
-  slate: "bg-stone-100 text-stone-600 ring-stone-500/20",
-  violet: "bg-violet-50 text-violet-700 ring-violet-600/20",
-  orange: "bg-orange-50 text-orange-700 ring-orange-600/20",
-};
-
 export function Badge({
   tone = "slate",
   children,
@@ -20,11 +10,13 @@ export function Badge({
   children: ReactNode;
   dot?: boolean;
 }) {
+  // Status is shown as a flat label with a short vertical accent bar. `dot` is
+  // still accepted for the callers that pass it; the bar already carries the
+  // tone, so a separate dot would only duplicate it.
+  void dot;
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ring-1 ${TONE_CLASSES[tone]}`}
-    >
-      {dot ? <span className="h-1.5 w-1.5 rounded-full bg-current" /> : null}
+    <span className={`chip chip-${tone}`}>
+      <span className="chip-mark" aria-hidden="true" />
       {children}
     </span>
   );

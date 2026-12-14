@@ -120,6 +120,38 @@ body {
   .section-title {
     @apply text-sm font-bold tracking-wide text-stone-800 uppercase;
   }
+  /* Status chip: a flat tonal label with a vertical accent bar, rather than a
+     rounded pill. Colour lives here so the dark overrides below stay in one
+     place (an @apply'd utility does not match the .dark .bg-* rules). */
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-[5px] border py-0.5 pr-2 pl-1.5 text-[11px] font-semibold whitespace-nowrap;
+    letter-spacing: 0.01em;
+  }
+  .chip-mark {
+    @apply h-2.5 w-0.5 shrink-0 rounded-full;
+    background-color: currentColor;
+  }
+  .chip-green {
+    @apply border-emerald-200 bg-emerald-50 text-emerald-700;
+  }
+  .chip-red {
+    @apply border-red-200 bg-red-50 text-red-700;
+  }
+  .chip-amber {
+    @apply border-amber-200 bg-amber-50 text-amber-700;
+  }
+  .chip-blue {
+    @apply border-sky-200 bg-sky-50 text-sky-700;
+  }
+  .chip-slate {
+    @apply border-stone-200 bg-stone-50 text-stone-600;
+  }
+  .chip-violet {
+    @apply border-violet-200 bg-violet-50 text-violet-700;
+  }
+  .chip-orange {
+    @apply border-orange-200 bg-orange-50 text-orange-700;
+  }
   .nav-item {
     @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-stone-300 transition-all duration-200 hover:bg-white/10 hover:text-white;
   }
@@ -676,4 +708,38 @@ nextjs-portal {
 }
 .dark .hover\:text-indigo-600:hover {
   color: #c7d2fe;
+}
+
+/* Status chip in dark mode: the tinted surface is too bright against #111827,
+   so use a quiet border and a light label while keeping the tone recognisable. */
+.dark .chip {
+  border-color: rgba(148, 163, 184, 0.22);
+}
+.dark .chip-green {
+  color: #6ee7b7;
+  background-color: rgba(16, 185, 129, 0.1);
+}
+.dark .chip-red {
+  color: #fca5a5;
+  background-color: rgba(239, 68, 68, 0.1);
+}
+.dark .chip-amber {
+  color: #fcd34d;
+  background-color: rgba(245, 158, 11, 0.1);
+}
+.dark .chip-blue {
+  color: #7dd3fc;
+  background-color: rgba(14, 165, 233, 0.1);
+}
+.dark .chip-slate {
+  color: #cbd5e1;
+  background-color: rgba(148, 163, 184, 0.08);
+}
+.dark .chip-violet {
+  color: #c4b5fd;
+  background-color: rgba(139, 92, 246, 0.1);
+}
+.dark .chip-orange {
+  color: #fdba74;
+  background-color: rgba(249, 115, 22, 0.1);
 }
