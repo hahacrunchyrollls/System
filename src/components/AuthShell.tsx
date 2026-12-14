@@ -5,9 +5,9 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { LoginArt } from "@/components/LoginArt";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
-const ART_CANDIDATES: Array<{ file: string; type: string }> = [
-  { file: "public/login-art.png", type: "image/png" },
-  { file: "public/login-art.jpg", type: "image/jpeg" },
+const ART_CANDIDATES: Array<{ file: string; url?: string; type: string }> = [
+  { file: "public/login-art.png", url: "/login-art.png", type: "image/png" },
+  { file: "public/login-art.jpg", url: "/login-art.jpg", type: "image/jpeg" },
   { file: "Build_Core_login.png", type: "image/png" },
   { file: "Build_Core_login.jpg", type: "image/jpeg" },
   { file: "Build_Core_login.jpeg", type: "image/jpeg" },
@@ -16,9 +16,11 @@ const ART_CANDIDATES: Array<{ file: string; type: string }> = [
 let cachedArtwork: string | null = null;
 
 /**
- * Reads the sign-in illustration on the server and embeds it as a data URL, so
- * the panel never renders a broken image and does not depend on client-side
- * hydration. Falls back to the built-in SVG when the file is not available.
+ * Resolves the sign-in illustration once, on the server, so the panel never
+ * depends on a client-side probe. Artwork under public/ is referenced by URL
+ * (a full-size PNG would bloat the HTML if inlined as base64); a legacy file
+ * at the project root is embedded as a data URL because it is not web-served.
+ * Falls back to the built-in SVG when nothing is available.
  */
 async function getArtwork(): Promise<string | null> {
   if (cachedArtwork) return cachedArtwork;
@@ -29,7 +31,9 @@ async function getArtwork(): Promise<string | null> {
         ? candidate.file
         : path.join(process.cwd(), candidate.file);
       const file = await readFile(location);
-      cachedArtwork = `data:${candidate.type};base64,${file.toString("base64")}`;
+      cachedArtwork =
+        candidate.url ??
+        `data:${candidate.type};base64,${file.toString("base64")}`;
       return cachedArtwork;
     } catch {
       // Try the next location.
