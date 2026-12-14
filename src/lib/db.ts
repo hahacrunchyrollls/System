@@ -37,9 +37,17 @@ function connectionString(): string {
 export function getDb(): Sql {
   if (globalForDb.__coresyncSql) return globalForDb.__coresyncSql;
 
+  // A serverless platform starts many short-lived instances. Each one holding
+  // a pool of connections exhausts Supabase's session pooler, which shows up as
+  // random 500s ("too many clients") on whichever request loses the race. One
+  // connection per instance, released quickly, keeps it stable.
+  const serverless = Boolean(
+    process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME,
+  );
+
   const sql = postgres(connectionString(), {
-    max: Number(process.env.SUPABASE_POOL_MAX ?? 5),
-    idle_timeout: 20,
+    max: Number(process.env.SUPABASE_POOL_MAX ?? (serverless ? 1 : 5)),
+    idle_timeout: serverless ? 10 : 20,
     connect_timeout: 15,
     prepare: false, // transaction pooler (port 6543) does not support them
     types: {
