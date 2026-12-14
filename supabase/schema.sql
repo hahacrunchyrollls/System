@@ -205,6 +205,21 @@ create table if not exists bom_items (
   unique (product_id, component_id)
 );
 
+create table if not exists finance_entries (
+  entry_id    serial primary key,
+  entry_date  date not null default current_date,
+  entry_type  text not null check (entry_type in ('income', 'expense')),
+  category    text not null default '',
+  description text not null,
+  amount      double precision not null check (amount > 0),
+  status      text not null default 'posted' check (status in ('posted', 'void')),
+  created_by  integer references users(user_id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+create index if not exists idx_finance_entries_date on finance_entries(entry_date desc);
+
 create index if not exists idx_materials_status on materials(status);
 create index if not exists idx_materials_kind on materials(kind);
 create index if not exists idx_bom_product on bom_items(product_id);

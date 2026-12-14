@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { DemoNotice, PageHeader, StatCard } from "@/components/ui";
 import { requireModuleView } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { canEdit } from "@/lib/roles";
+import { FinanceLedger } from "./finance-ledger";
 
 export const metadata: Metadata = { title: "Finance & controlling" };
 
@@ -12,7 +14,7 @@ const peso = new Intl.NumberFormat("en-PH", {
 });
 
 export default async function FinancePage() {
-  await requireModuleView("finance");
+  const user = await requireModuleView("finance");
   const db = getDb();
 
   const [totals] = await db<
@@ -23,6 +25,8 @@ export default async function FinancePage() {
       reserved: number;
       complaints: number;
       replacements: number;
+      ledgerIncome: number;
+      ledgerExpense: number;
     }>
   >`
     select
@@ -35,7 +39,31 @@ export default async function FinancePage() {
       coalesce((select sum(quantity * unit_price) from materials), 0)::float as inventory,
       coalesce((select sum(reserved_quantity * unit_price) from materials), 0)::float as reserved,
       (select count(*)::int from complaints where status in ('open','investigating')) as complaints,
-      (select count(*)::int from replacement_requests where status <> 'replaced') as replacements
+      (select count(*)::int from replacement_requests where status <> 'replaced') as replacements,
+      coalesce((select sum(amount) from finance_entries
+                where entry_type = 'income' and status = 'posted'), 0)::float as "ledgerIncome",
+      coalesce((select sum(amount) from finance_entries
+                where entry_type = 'expense' and status = 'posted'), 0)::float as "ledgerExpense"
+  `;
+
+  const entries = await db<
+    Array<{
+      entry_id: number;
+      entry_date: string | Date;
+      entry_type: string;
+      category: string;
+      description: string;
+      amount: number;
+      status: string;
+      recorded_by: string | null;
+    }>
+  >`
+    select e.entry_id, e.entry_date, e.entry_type, e.category, e.description,
+           e.amount, e.status, u.full_name as recorded_by
+    from finance_entries e
+    left join users u on u.user_id = e.created_by
+    order by e.entry_date desc, e.entry_id desc
+    limit 100
   `;
 
   const channels = await db<
@@ -89,6 +117,32 @@ export default async function FinancePage() {
           tone="amber"
         />
       </div>
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Recorded income"
+          value={peso.format(totals.ledgerIncome)}
+          hint="Manual income entries"
+          tone="green"
+        />
+        <StatCard
+          label="Recorded expenses"
+          value={peso.format(totals.ledgerExpense)}
+          hint="Manual expense entries"
+          tone="red"
+        />
+        <StatCard
+          label="Net ledger"
+          value={peso.format(totals.ledgerIncome - totals.ledgerExpense)}
+          hint="Posted income minus expenses"
+          tone="blue"
+        />
+      </div>
+
+      <FinanceLedger
+        entries={entries}
+        editable={canEdit(user.role, "finance")}
+      />
 
       <div className="mt-6 card">
         <div className="border-b border-stone-100 px-5 py-4">

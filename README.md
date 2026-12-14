@@ -58,8 +58,10 @@ Requires **Node.js 20 or later** (the project was developed on Node 24).
   inspection is accepted, so uninspected items stay out of ATP.
 - **Dispatch readiness** — reservations check equipment status and installer
   qualification before a delivery/installation slot is committed.
-- **Finance view** — revenue, open pipeline, inventory valuation and order value
-  by channel, computed from the transactional tables.
+- **Finance** — revenue, open pipeline, inventory valuation and order value by
+  channel computed from the transactional tables, plus a manual income/expense
+  ledger that the Finance & Accounting role (and the administrator) can add to,
+  edit and void. Management sees it read-only.
 
 ## Deploy on Debian 13 (VPS)
 
