@@ -115,6 +115,32 @@ sudo bash install.sh --no-tls            # nginx over HTTP only
 sudo bash install.sh --no-nginx          # app on 127.0.0.1 only
 ```
 
+## Deploy on Vercel or Render
+
+Both host the same Next.js app; the database stays in Supabase, so nothing is
+stored on the host.
+
+Environment variables in either dashboard:
+
+| Variable | Value |
+| --- | --- |
+| `SUPABASE_DB_URL` | Supabase connection string — use the **transaction pooler (port 6543)** on serverless hosts |
+| `SESSION_SECRET` | long random string (`openssl rand -hex 32`) |
+| `SUPABASE_POOL_MAX` | optional; set `1` on Vercel so each function holds one connection |
+
+Apply `supabase/schema.sql` once (and any file under `supabase/migrations/`)
+before the first request. The demo data seeds itself on the first page load,
+guarded by a Postgres advisory lock so concurrent cold starts cannot double-seed.
+
+**Vercel** — import the repository, framework auto-detects Next.js, add the
+variables above, deploy. Build does not need the database: the module pages
+render dynamically.
+
+**Render** — create a Web Service (Node), build `npm install && npm run build`,
+start `npm start`, health check `/login`, then add the same variables.
+
+The Postgres client runs with `prepare: false`, so the pooler works unchanged.
+
 ### Alternative deployer (`scripts/deploy-debian13.sh`)
 
 A thin wrapper that forwards every argument to the root `install.sh`:

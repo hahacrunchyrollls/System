@@ -72,12 +72,16 @@ function isoDate(offsetDays = 0): string {
  * seed is idempotent by construction: it only runs when no account exists.
  */
 export async function seedIfEmpty(sql: Sql): Promise<void> {
-  const [{ count }] = await sql<[{ count: number }]>`
-    select count(*)::int as count from users
-  `;
-  if (count > 0) return;
-
   await sql.begin(async (tx) => {
+    // Serialise concurrent cold starts. On a serverless platform two instances
+    // can receive the first request at once; without this lock both would see
+    // an empty users table and race to seed.
+    await tx`select pg_advisory_xact_lock(hashtext('coresync-demo-seed'))`;
+    const [{ count }] = await tx<[{ count: number }]>`
+      select count(*)::int as count from users
+    `;
+    if (count > 0) return;
+
     // ---------------------------------------------------------------- users
     const users: Array<[string, string, string, string]> = [
       ["Ana Reyes", "admin", "Admin@123", "administrator"],

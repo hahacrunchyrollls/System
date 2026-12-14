@@ -26,14 +26,19 @@ async function getArtwork(): Promise<string | null> {
   if (cachedArtwork) return cachedArtwork;
 
   for (const candidate of ART_CANDIDATES) {
+    // Artwork under public/ is served statically by the platform. Reference it
+    // by URL rather than reading the file: a serverless bundle (Vercel, Render)
+    // does not reliably include project files at runtime.
+    if (candidate.url) {
+      cachedArtwork = candidate.url;
+      return cachedArtwork;
+    }
     try {
       const location = path.isAbsolute(candidate.file)
         ? candidate.file
         : path.join(process.cwd(), candidate.file);
       const file = await readFile(location);
-      cachedArtwork =
-        candidate.url ??
-        `data:${candidate.type};base64,${file.toString("base64")}`;
+      cachedArtwork = `data:${candidate.type};base64,${file.toString("base64")}`;
       return cachedArtwork;
     } catch {
       // Try the next location.
