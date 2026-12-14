@@ -129,6 +129,15 @@ body {
   .table-wrap {
     @apply w-full overflow-x-auto;
   }
+  /* Grid items default to min-width:auto, so a wide table inside a single-column
+     grid stretches the column past the viewport on phones. Explicitly allowed
+     to shrink; each .table-wrap still scrolls its table on its own. */
+  .grid {
+    min-width: 0;
+  }
+  .grid > * {
+    min-width: 0;
+  }
 
   /* Warm glassmorphism auth theme */
   .auth-glass {
