@@ -24,10 +24,24 @@ export default async function AppLayout({
   return (
     <div className="min-h-screen w-full bg-[#f4f5fb]">
       <Sidebar user={user} />
-      <div className="min-h-screen bg-[#f4f5fb] lg:pl-64">
-        <main className="w-full px-4 pt-6 pb-24 sm:px-6 lg:px-6 lg:pt-6 lg:pb-6">
+      <div className="flex min-h-screen flex-col bg-[#f4f5fb] lg:pl-64">
+        <main className="w-full flex-1 px-4 pt-6 pb-24 sm:px-6 lg:px-6 lg:pt-6 lg:pb-6">
           {children}
         </main>
+
+        <footer className="border-t border-stone-200 px-4 py-5 sm:px-6 lg:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5 pr-16 text-[11px] text-stone-500">
+            <p>
+              <span className="font-semibold text-stone-600">CoreSync</span>
+              <span className="mx-1.5 text-stone-400">·</span>
+              UrbanNest Furniture and Home Living Corporation
+            </p>
+            <p className="text-stone-400">
+              Furniture sales, distribution and installation operations
+              <span className="mx-1.5">·</span>© {new Date().getFullYear()}
+            </p>
+          </div>
+        </footer>
       </div>
 
       <div className="fixed right-5 bottom-5 z-40 sm:right-6 sm:bottom-6">
