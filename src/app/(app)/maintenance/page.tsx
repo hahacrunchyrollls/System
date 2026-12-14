@@ -12,32 +12,31 @@ export default async function MaintenancePage() {
   const user = await requireModuleView("maintenance");
   const db = getDb();
 
-  const equipment = db
-    .prepare(
-      `SELECT equipment_id, equipment_code, equipment_type, condition_status,
-              availability_status, remarks
-       FROM equipment ORDER BY equipment_code`,
-    )
-    .all() as Equipment[];
+  const equipment = await db<Equipment[]>`
+    select equipment_id, equipment_code, equipment_type, condition_status,
+           availability_status, remarks
+    from equipment
+    order by equipment_code
+  `;
 
-  const records = db
-    .prepare(
-      `SELECT m.maintenance_id, m.due_date, m.work_date, m.status, m.remarks,
-              e.equipment_code, e.equipment_type, e.availability_status
-       FROM maintenance m
-       JOIN equipment e ON e.equipment_id = m.equipment_id
-       ORDER BY m.status != 'completed' DESC, m.due_date ASC`,
-    )
-    .all() as Array<{
-    maintenance_id: number;
-    due_date: string;
-    work_date: string | null;
-    status: string;
-    remarks: string;
-    equipment_code: string;
-    equipment_type: string;
-    availability_status: string;
-  }>;
+  const records = await db<
+    Array<{
+      maintenance_id: number;
+      due_date: string;
+      work_date: string | null;
+      status: string;
+      remarks: string;
+      equipment_code: string;
+      equipment_type: string;
+      availability_status: string;
+    }>
+  >`
+    select m.maintenance_id, m.due_date, m.work_date, m.status, m.remarks,
+           e.equipment_code, e.equipment_type, e.availability_status
+    from maintenance m
+    join equipment e on e.equipment_id = m.equipment_id
+    order by (m.status = 'completed'), m.due_date asc
+  `;
 
   const overdue = records.filter(
     (record) =>
@@ -52,8 +51,8 @@ export default async function MaintenancePage() {
   return (
     <div className="animate-rise">
       <PageHeader
-        title="Equipment maintenance & condition"
-        subtitle="Track preventive maintenance due dates, record completion and manage inspection clearance."
+        title="Production equipment maintenance & condition"
+        subtitle="Track preventive maintenance due dates, record completion and manage inspection clearance for production equipment."
       />
 
       <DemoNotice>

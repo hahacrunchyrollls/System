@@ -67,7 +67,7 @@ export function PageHeader({
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
         <p className="text-[11px] font-bold tracking-[0.2em] text-brand-600 uppercase">
-          BuildCore · BIMEMS
+          CoreSync · Furniture Operations
         </p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-stone-900">
           {title}

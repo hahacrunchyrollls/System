@@ -11,19 +11,20 @@ export default async function UsersPage() {
   await requireModuleView("users");
   const db = getDb();
 
-  const users = db
-    .prepare(
-      `SELECT user_id, full_name, username, role, status, created_at
-       FROM users ORDER BY user_id`,
-    )
-    .all() as Array<{
-    user_id: number;
-    full_name: string;
-    username: string;
-    role: string;
-    status: string;
-    created_at: string;
-  }>;
+  const users = await db<
+    Array<{
+      user_id: number;
+      full_name: string;
+      username: string;
+      role: string;
+      status: string;
+      created_at: string;
+    }>
+  >`
+    select user_id, full_name, username, role, status, created_at
+    from users
+    order by user_id
+  `;
 
   const active = users.filter((user) => user.status === "active").length;
   const roles = new Set(users.map((user) => user.role)).size;

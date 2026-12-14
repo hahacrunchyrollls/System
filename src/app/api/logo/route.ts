@@ -4,11 +4,11 @@ import path from "node:path";
 export const dynamic = "force-dynamic";
 
 /**
- * Serves the BIMEMS brand mark. Prefers the public copy when it exists, and
+ * Serves the CoreSync brand mark. Prefers the public copy when it exists, and
  * falls back to the original Build_Core.png kept at the project root.
  */
 const CANDIDATES = [
-  "public/bimems-logo.png",
+  "public/coresync-logo.png",
   "Build_Core.png",
   "src/app/icon.png",
 ];

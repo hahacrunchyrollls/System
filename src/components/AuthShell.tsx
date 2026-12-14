@@ -48,10 +48,10 @@ function BrandLockup() {
       <BrandLogo size={38} />
       <div className="leading-tight">
         <p className="text-[17px] font-bold tracking-tight text-stone-900">
-          BuildCore
+          CoreSync
         </p>
         <p className="text-[10px] font-semibold tracking-[0.26em] text-amber-700">
-          BIMEMS
+          Furniture Operations
         </p>
       </div>
     </div>
@@ -96,7 +96,7 @@ export async function AuthShell({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={artwork}
-            alt="BuildCore warehouse and equipment operations"
+            alt="CoreSync furniture showroom and workshop operations"
             className="absolute inset-0 h-full w-full object-cover"
             draggable={false}
           />

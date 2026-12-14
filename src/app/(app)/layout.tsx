@@ -3,10 +3,15 @@ import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/Sidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { getSessionUser } from "@/lib/auth";
+import { ensureSeeded } from "@/lib/db";
 
 export default async function AppLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  // Populates the demonstration rows on an empty Supabase database; a no-op
+  // once the users table has data.
+  await ensureSeeded();
+
   const user = await getSessionUser();
   if (!user) redirect("/login");
 

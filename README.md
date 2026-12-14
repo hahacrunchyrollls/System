@@ -1,9 +1,32 @@
-# BIMEMS — BuildCore Integrated Materials and Equipment Management System
+# CoreSync — Furniture Manufacturing and Retail Operations System
 
-Academic prototype for **INTE 1056 Final Project** (BuildCore Construction Materials and
-Equipment Supply Corporation). Built with **Next.js (App Router) + TypeScript + Tailwind CSS +
-SQLite**, it demonstrates a connected enterprise information system across sales, warehouse,
-procurement, quality, rental, maintenance, HR and customer service.
+Academic prototype for **INTE 1056 Final Project** (CoreSync Furniture Corporation). Built with
+**Next.js (App Router) + TypeScript + Tailwind CSS + Supabase (Postgres)**, it demonstrates a
+connected enterprise information system across furniture sales, warehouse, procurement, quality,
+equipment rental, maintenance, HR and customer service.
+
+## Database (Supabase)
+
+The app talks to Supabase over the Postgres connection string. Nothing runs locally
+and no database file is kept in the repository.
+
+1. Create a Supabase project (or reuse one).
+2. Apply the schema once: open the **SQL editor** and paste `supabase/schema.sql`, or
+   run `psql "$SUPABASE_DB_URL" -f supabase/schema.sql`.
+3. Copy the connection string from **Project Settings → Database** — either the
+   **transaction pooler** (port `6543`, recommended for serverless) or the direct
+   connection.
+4. Set it in the environment:
+
+```bash
+# .env.local
+SUPABASE_DB_URL=postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres
+SESSION_SECRET=change-me
+```
+
+The demonstration dataset is inserted automatically the first time the app opens
+with an empty `users` table, so a fresh Supabase project starts with the sample
+records and the demo accounts below.
 
 ## Quick start
 
@@ -12,16 +35,12 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:3000>. The SQLite database (`data/buildcore.db`) is created and seeded
-with sample records automatically on first run.
+Open <http://localhost:3000>.
 
 ```bash
 npm run build   # production build
 npm start       # serve the production build
 ```
-
-> The sample database file is excluded from git (`/data/`). Delete `data/buildcore.db` to reset
-> all records back to the seeded demonstration dataset.
 
 Requires **Node.js 20 or later** (the project was developed on Node 24).
 
@@ -34,8 +53,8 @@ certificate, then builds and starts the app.
 
 **Updating is just a re-run.** Once the app is installed, running the script
 again downloads `hahacrunchyrollls/System@main` from GitHub and replaces the
-code in `/opt/bimems`, then rebuilds and restarts the service. The database at
-`/var/lib/bimems/buildcore.db` and the `SESSION_SECRET` are kept, and the
+code in `/opt/coresync`, then rebuilds and restarts the service. The Supabase
+database and the `SESSION_SECRET` are kept, and the
 settings from the first run (domain, port, branch) are remembered, so no
 options are needed. If the new code fails to build, the previous version is
 restored and started again.
@@ -55,19 +74,19 @@ A re-run skips (2) and always pulls from GitHub unless `--source` is given.
 From Windows (PowerShell):
 
 ```powershell
-scp .\install.sh .\package.json .\package-lock.json root@YOUR_VPS_IP:/opt/bimems/
+scp .\install.sh .\package.json .\package-lock.json root@YOUR_VPS_IP:/opt/coresync/
 scp -r .\src .\public .\next.config.ts .\tsconfig.json .\postcss.config.mjs `
-       .\next-env.d.ts root@YOUR_VPS_IP:/opt/bimems/
+       .\next-env.d.ts root@YOUR_VPS_IP:/opt/coresync/
 ssh root@YOUR_VPS_IP
-bash /opt/bimems/install.sh --domain app.example.com --email you@example.com
+bash /opt/coresync/install.sh --domain app.example.com --email you@example.com
 ```
 
-Do not upload `node_modules/`, `.next/` or `data/` — `better-sqlite3` must be
-compiled on the server, and a fresh database is seeded on first launch.
+Do not upload `node_modules/`, `.next/` or `.env*` — dependencies are installed on
+the server and the database lives in Supabase.
 
-It prompts for the domain if `--domain` is omitted. The app is served from
-`/opt/bimems`, its database lives at `/var/lib/bimems/buildcore.db`, and the
-environment file at `/etc/bimems.env`.
+A fresh install asks for the domain and the Supabase connection string (pass
+`--supabase-db-url` to skip the prompt). The app is served from `/opt/coresync`,
+and the environment file is `/etc/coresync.env`.
 
 Common options:
 
@@ -127,7 +146,7 @@ for demonstration purposes only.
 | Feature | Module | Coverage |
 | --- | --- | --- |
 | F-001 User Account and Access Management | Login / Register / User Accounts | **Fully functional** — registration, login, logout, role-based navigation and server-side authorization |
-| F-002 Customer and Material Order Management | Orders | Interactive, persisted to SQLite |
+| F-002 Customer and Material Order Management | Orders | Interactive, persisted to Supabase |
 | F-003 Inventory and Warehouse Management | Inventory | **Fully functional CRUD** — create, read, update, delete/deactivate with validation |
 | F-004 Procurement and Supplier Management | Procurement | Interactive, persisted |
 | F-005 Goods Receiving and Quality Inspection | Receiving & QC | Interactive, persisted; inspection linked to receiving |
@@ -170,7 +189,7 @@ src/
       employees/           qualifications + availability
       service/             complaints + replacement requests
       users/               administrator account management
-    actions/               server actions (validation + authorization + SQLite)
+    actions/               server actions (validation + authorization + Supabase)
     login/ register/       authentication screens
   components/              UI kit, icons, sidebar, auth shell
   lib/
@@ -182,10 +201,10 @@ src/
 
 ## Notes and limitations
 
-- Sample records only — they do not represent actual BuildCore data.
+- Sample records only — they do not represent actual CoreSync data.
 - The prototype is not connected to SAP; SAP module areas (SD, MM, HCM, WM, EAM, CS, QM) are used
   as an academic reference.
 - Payment, transport, barcode/RFID, IoT, payroll, biometrics, SMS/e-mail and live deployment
   integrations are excluded as stated in the project delimitations.
-- SQLite on the local file system is intended for classroom demonstration. Deploying to a
-  serverless platform would require a managed database instead.
+- The database is Supabase (managed Postgres), so the app runs on any host with
+  outbound HTTPS to Supabase; no local database file or native build step is needed.

@@ -77,9 +77,9 @@ export async function createOrderAction(
   }
 
   const db = getDb();
-  const customer = db
-    .prepare("SELECT customer_id FROM customers WHERE customer_id = ?")
-    .get(customerId.value);
+  const [customer] = await db<[{ customer_id: number }?]>`
+    select customer_id from customers where customer_id = ${customerId.value}
+  `;
   if (!customer) {
     return {
       ok: false,
@@ -89,9 +89,9 @@ export async function createOrderAction(
   }
 
   for (const line of lines) {
-    const material = db
-      .prepare("SELECT material_id FROM materials WHERE material_id = ?")
-      .get(line.materialId);
+    const [material] = await db<[{ material_id: number }?]>`
+      select material_id from materials where material_id = ${line.materialId}
+    `;
     if (!material) {
       return {
         ok: false,
@@ -101,35 +101,30 @@ export async function createOrderAction(
     }
   }
 
-  const nextId = (
-    db
-      .prepare("SELECT COALESCE(MAX(order_id), 0) + 1 AS next FROM orders")
-      .get() as { next: number }
-  ).next;
-  const orderCode = `ORD-${1000 + nextId}`;
+  const [{ next }] = await db<[{ next: number }]>`
+    select coalesce(max(order_id), 0) + 1 as next from orders
+  `;
+  const orderCode = `ORD-${1000 + next}`;
 
-  const insertOrder = db.transaction(() => {
-    const result = db
-      .prepare(
-        `INSERT INTO orders
-           (order_code, customer_id, order_date, requested_delivery_date, status, remarks, created_by)
-         VALUES (?, ?, date('now','localtime'), ?, 'pending', ?, ?)`,
-      )
-      .run(orderCode, customerId.value, deliveryDate.value, remarks.value, user.user_id);
+  await db.begin(async (tx) => {
+    const [{ order_id: orderId }] = await tx<[{ order_id: number }]>`
+      insert into orders
+        (order_code, customer_id, order_date, requested_delivery_date, status, remarks, created_by)
+      values (${orderCode}, ${customerId.value}, current_date, ${deliveryDate.value},
+              'pending', ${remarks.value}, ${user.user_id})
+      returning order_id
+    `;
 
-    const orderId = Number(result.lastInsertRowid);
-    const insertItem = db.prepare(
-      "INSERT INTO order_items (order_id, material_id, quantity, unit) VALUES (?, ?, ?, ?)",
-    );
     for (const line of lines) {
-      const material = db
-        .prepare("SELECT unit FROM materials WHERE material_id = ?")
-        .get(line.materialId) as { unit: string };
-      insertItem.run(orderId, line.materialId, line.quantity, material.unit);
+      const [material] = await tx<[{ unit: string }]>`
+        select unit from materials where material_id = ${line.materialId}
+      `;
+      await tx`
+        insert into order_items (order_id, material_id, quantity, unit)
+        values (${orderId}, ${line.materialId}, ${line.quantity}, ${material.unit})
+      `;
     }
   });
-
-  insertOrder();
   revalidatePath("/orders");
   revalidatePath("/dashboard");
   return { ok: true, message: `Order ${orderCode} was created.` };
@@ -156,14 +151,14 @@ export async function updateOrderStatusAction(
   }
 
   const db = getDb();
-  const order = db
-    .prepare("SELECT order_code FROM orders WHERE order_id = ?")
-    .get(orderId.value) as { order_code: string } | undefined;
+  const [order] = await db<[{ order_code: string }?]>`
+    select order_code from orders where order_id = ${orderId.value}
+  `;
   if (!order) return { ok: false, message: "That order no longer exists." };
 
-  db.prepare(
-    "UPDATE orders SET status = ? WHERE order_id = ?",
-  ).run(status, orderId.value);
+  await db`
+    update orders set status = ${status} where order_id = ${orderId.value}
+  `;
 
   revalidatePath("/orders");
   revalidatePath("/dashboard");

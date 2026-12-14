@@ -12,29 +12,28 @@ export default async function EmployeesPage() {
   const user = await requireModuleView("employees");
   const db = getDb();
 
-  const employees = db
-    .prepare(
-      `SELECT employee_id, employee_code, name, qualification, availability_status
-       FROM employees ORDER BY employee_code`,
-    )
-    .all() as Employee[];
+  const employees = await db<Employee[]>`
+    select employee_id, employee_code, name, qualification, availability_status
+    from employees
+    order by employee_code
+  `;
 
   const available = employees.filter(
     (employee) => employee.availability_status === "available",
   ).length;
   const operators = employees.filter((employee) =>
-    /operator/i.test(employee.qualification),
+    /machinist|operator|finishing|specialist|upholster/i.test(employee.qualification),
   ).length;
 
   return (
     <div className="animate-rise">
       <PageHeader
-        title="Employees & operator assignment"
-        subtitle="Maintain employee qualifications and availability so rental assignments can be checked before confirmation."
+        title="Employees & workshop assignment"
+        subtitle="Maintain employee qualifications and availability so workshop and finishing assignments can be checked before confirmation."
       />
 
       <DemoNotice>
-        Operator availability is checked by the Rental module before an
+        Workshop operator availability is checked by the Rental module before an
         assignment is accepted.
       </DemoNotice>
 
@@ -54,7 +53,7 @@ export default async function EmployeesPage() {
         <StatCard
           label="Qualified operators"
           value={operators}
-          hint="Hold an operator qualification"
+          hint="Hold a workshop qualification"
           tone="violet"
         />
       </div>

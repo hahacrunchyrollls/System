@@ -337,7 +337,7 @@ function MaterialForm({
             id="category"
             name="category"
             defaultValue={material?.category ?? ""}
-            placeholder="e.g. Cement"
+            placeholder="e.g. Upholstery"
             className="input"
           />
           <FieldError message={state.errors?.category} />
@@ -352,7 +352,7 @@ function MaterialForm({
           id="description"
           name="description"
           defaultValue={material?.description ?? ""}
-          placeholder="e.g. Portland Cement 40 kg"
+          placeholder="e.g. Linen Upholstery Fabric"
           className="input"
         />
         <FieldError message={state.errors?.description} />

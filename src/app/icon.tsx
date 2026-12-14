@@ -11,7 +11,7 @@ export const contentType = "image/png";
  * The full emblem turns into a smudge at 16px, so this draws a simplified
  * mark instead: the navy disc, the amber core and two orbit arcs — the same
  * shapes as the brand, reduced to what survives at icon size. The full
- * artwork stays at public/bimems-logo.png for the in-app logo.
+ * artwork stays at public/coresync-logo.png for the in-app logo.
  */
 export default function Icon() {
   return new ImageResponse(

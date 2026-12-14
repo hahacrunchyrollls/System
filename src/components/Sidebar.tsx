@@ -59,11 +59,11 @@ function Brand({ compact = false }: { compact?: boolean }) {
       <BrandLogo size={compact ? 34 : 38} />
       <span className="leading-tight">
         <span className="block text-[15px] font-bold tracking-tight text-white">
-          BuildCore
+          CoreSync
         </span>
         {!compact ? (
           <span className="block text-[10px] font-semibold tracking-[0.22em] text-amber-400">
-            BIMEMS
+            Furniture Operations
           </span>
         ) : null}
       </span>
@@ -152,7 +152,7 @@ export function Sidebar({ user }: { user: SessionUser }) {
         <div className="mt-4">
           <UserCard user={user} />
           <p className="mt-3 px-1 text-center text-[9px] leading-relaxed text-slate-500">
-            BuildCore Corporation
+            CoreSync Furniture Corporation
           </p>
         </div>
       </aside>
@@ -221,7 +221,7 @@ export function Sidebar({ user }: { user: SessionUser }) {
             <div className="mt-4">
               <UserCard user={user} />
               <p className="mt-3 text-center text-[9px] leading-relaxed text-slate-500">
-                BuildCore Corporation
+                CoreSync Furniture Corporation
               </p>
             </div>
           </div>

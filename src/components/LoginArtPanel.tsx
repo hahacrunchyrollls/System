@@ -19,7 +19,7 @@ export function LoginArtPanel({ className = "" }: { className?: string }) {
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src="/api/login-art"
-      alt="BuildCore warehouse and equipment operations"
+      alt="CoreSync furniture showroom and workshop operations"
       className={`${className} object-cover`}
       draggable={false}
       onError={() => setFailed(true)}

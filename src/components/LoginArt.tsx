@@ -1,5 +1,5 @@
 /**
- * BuildCore digital illustration for the sign-in panel.
+ * CoreSync digital illustration for the sign-in panel.
  * Warehouse, material crates, rental equipment and live inventory cards —
  * drawn as a single inline SVG so it ships without an image asset.
  */
@@ -200,32 +200,30 @@ export function LoginArt({ className = "" }: { className?: string }) {
         <circle cx="170" cy="776" r="12" fill="#0b1324" stroke="#4b5f88" strokeWidth="3" />
       </g>
 
-      {/* --------------------------------------------------------- forklift */}
+      {/* -------------------------------------------------------- workbench */}
       <g>
-        <rect x="268" y="656" width="84" height="46" rx="8" fill="url(#art-amber)" />
-        <rect x="280" y="612" width="44" height="46" rx="5" fill="#16233f" stroke="#0b1324" strokeWidth="2" />
-        <path d="M286 620h32v20h-32Z" fill="#2c3f66" />
-        <rect x="344" y="570" width="8" height="126" fill="#2b3d63" />
-        <rect x="352" y="676" width="46" height="6" fill="#c7d2e5" />
-        <rect x="396" y="632" width="52" height="46" fill="#22345a" stroke="#f59e0b" strokeOpacity="0.6" strokeWidth="2" />
-        <path d="m396 632 52 46M448 632l-52 46" stroke="#ffffff" strokeOpacity="0.15" />
-        <circle cx="286" cy="706" r="13" fill="#0b1324" stroke="#4b5f88" strokeWidth="3" />
-        <circle cx="336" cy="706" r="13" fill="#0b1324" stroke="#4b5f88" strokeWidth="3" />
+        <rect x="268" y="656" width="120" height="14" rx="4" fill="url(#art-amber)" />
+        <rect x="280" y="670" width="10" height="46" fill="#2b3d63" />
+        <rect x="366" y="670" width="10" height="46" fill="#2b3d63" />
+        <rect x="300" y="614" width="56" height="42" rx="5" fill="#16233f" stroke="#0b1324" strokeWidth="2" />
+        <path d="M306 620h44v22h-44Z" fill="#2c3f66" />
+        <rect x="404" y="620" width="10" height="36" fill="#c7d2e5" />
+        <rect x="414" y="648" width="34" height="8" rx="3" fill="#f59e0b" opacity="0.75" />
+        <path d="M250 660h-12v56h12" fill="none" stroke="#445a86" strokeWidth="3" strokeLinecap="round" />
       </g>
 
-      {/* -------------------------------------------------------- excavator */}
+      {/* -------------------------------------------------------- table saw */}
       <g>
-        <rect x="548" y="700" width="132" height="26" rx="13" fill="#0b1324" stroke="#445a86" strokeWidth="2" />
-        <circle cx="576" cy="713" r="7" fill="#233755" />
-        <circle cx="652" cy="713" r="7" fill="#233755" />
-        <rect x="580" y="628" width="82" height="70" rx="8" fill="#22345a" stroke="#445a86" strokeWidth="2" />
-        <rect x="618" y="604" width="40" height="38" rx="5" fill="#16233f" stroke="#445a86" strokeWidth="2" />
-        <path d="M586 646 540 590l-16 22 44 52" fill="none" stroke="url(#art-amber)" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M520 610l-18 14 16 16Z" fill="#f59e0b" />
-        <rect x="584" y="668" width="74" height="10" rx="3" fill="#f59e0b" opacity="0.65" />
+        <rect x="548" y="700" width="132" height="18" rx="4" fill="#0b1324" stroke="#445a86" strokeWidth="2" />
+        <rect x="566" y="664" width="96" height="36" rx="4" fill="#22345a" stroke="#445a86" strokeWidth="2" />
+        <circle cx="614" cy="682" r="13" fill="none" stroke="url(#art-amber)" strokeWidth="5" />
+        <circle cx="614" cy="682" r="3" fill="#f59e0b" />
+        <path d="M566 656h96" stroke="#c7d2e5" strokeOpacity="0.5" strokeWidth="3" strokeLinecap="round" />
+        <path d="M600 700v18M628 700v18" stroke="#445a86" strokeWidth="3" />
+        <rect x="656" y="640" width="14" height="24" rx="3" fill="#f59e0b" opacity="0.7" />
       </g>
 
-      {/* ------------------------------------------------------------ crates */}
+      {/* ------------------------------------------------------- furniture panels */}
       <g>
         <rect x="470" y="612" width="62" height="62" fill="#1c2c4c" stroke="#48608e" strokeWidth="2" />
         <path d="m470 612 62 62M532 612l-62 62" stroke="#ffffff" strokeOpacity="0.12" />

@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 
-const STORAGE_KEY = "bimems.logo";
+const STORAGE_KEY = "coresync.logo";
 
 /**
  * Built-in brand mark. Drawn inline so the build never depends on a bundled
- * image file; it matches the BuildCore emblem (navy ring, amber core).
+ * image file; it matches the CoreSync emblem (navy ring, amber core).
  */
 function BrandMark({ size }: { size: number }) {
   return (
@@ -15,7 +15,7 @@ function BrandMark({ size }: { size: number }) {
       width={size}
       height={size}
       role="img"
-      aria-label="BuildCore logo"
+      aria-label="CoreSync logo"
       className="h-full w-full"
     >
       <defs>
@@ -48,7 +48,7 @@ function BrandMark({ size }: { size: number }) {
 }
 
 /**
- * Brand mark. Prefers the uploaded artwork at /bimems-logo.png, then the
+ * Brand mark. Prefers the uploaded artwork at /coresync-logo.png, then the
  * server-side /api/logo route, and finally the built-in inline emblem. No
  * image is imported at build time, so a missing asset cannot break the build.
  */
@@ -62,7 +62,7 @@ export function BrandLogo({
   const [src, setSrc] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  const candidates = ["/bimems-logo.png", "/api/logo"];
+  const candidates = ["/coresync-logo.png", "/api/logo"];
 
   useEffect(() => {
     try {
@@ -107,7 +107,7 @@ export function BrandLogo({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={src}
-          alt="BuildCore logo"
+          alt="CoreSync logo"
           width={size}
           height={size}
           className="h-full w-full object-contain"

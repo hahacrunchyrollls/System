@@ -12,22 +12,20 @@ export default async function InventoryPage() {
   const user = await requireModuleView("inventory");
   const db = getDb();
 
-  const materials = db
-    .prepare(
-      `SELECT m.material_id, m.item_code, m.description, m.category, m.unit,
-              m.quantity, m.reorder_level, m.status, m.location_id,
-              l.location_code, l.facility_name, l.storage_area
-       FROM materials m
-       JOIN locations l ON l.location_id = m.location_id
-       ORDER BY m.item_code`,
-    )
-    .all() as Material[];
+  const materials = await db<Material[]>`
+    select m.material_id, m.item_code, m.description, m.category, m.unit,
+           m.quantity, m.reorder_level, m.status, m.location_id,
+           l.location_code, l.facility_name, l.storage_area
+    from materials m
+    join locations l on l.location_id = m.location_id
+    order by m.item_code
+  `;
 
-  const locations = db
-    .prepare(
-      "SELECT location_id, facility_name, storage_area, location_code FROM locations ORDER BY location_code",
-    )
-    .all() as Location[];
+  const locations = await db<Location[]>`
+    select location_id, facility_name, storage_area, location_code
+    from locations
+    order by location_code
+  `;
 
   const activeCount = materials.filter((m) => m.status === "active").length;
   const lowStock = materials.filter(
@@ -38,7 +36,7 @@ export default async function InventoryPage() {
     <div className="animate-rise">
       <PageHeader
         title="Inventory & warehouse"
-        subtitle="Maintain material records, units of measure, storage locations and on-hand quantities."
+        subtitle="Maintain raw material and hardware records, units of measure, storage locations and on-hand quantities."
       />
 
       <DemoNotice>

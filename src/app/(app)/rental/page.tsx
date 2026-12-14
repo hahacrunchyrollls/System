@@ -12,50 +12,52 @@ export default async function RentalPage() {
   const user = await requireModuleView("rental");
   const db = getDb();
 
-  const equipment = db
-    .prepare(
-      `SELECT equipment_id, equipment_code, equipment_type, condition_status,
-              availability_status, remarks
-       FROM equipment ORDER BY equipment_code`,
-    )
-    .all() as Equipment[];
+  const equipment = await db<Equipment[]>`
+    select equipment_id, equipment_code, equipment_type, condition_status,
+           availability_status, remarks
+    from equipment
+    order by equipment_code
+  `;
 
-  const reservations = db
-    .prepare(
-      `SELECT r.reservation_id, r.reservation_code, r.start_date, r.end_date, r.status,
-              c.customer_name, e.equipment_code, e.equipment_type,
-              emp.name AS operator_name
-       FROM reservations r
-       JOIN customers c ON c.customer_id = r.customer_id
-       JOIN equipment e ON e.equipment_id = r.equipment_id
-       LEFT JOIN employees emp ON emp.employee_id = r.operator_id
-       ORDER BY r.reservation_id DESC`,
-    )
-    .all() as ReservationRow[];
+  const reservations = await db<ReservationRow[]>`
+    select r.reservation_id, r.reservation_code, r.start_date, r.end_date, r.status,
+           c.customer_name, e.equipment_code, e.equipment_type,
+           emp.name as operator_name
+    from reservations r
+    join customers c on c.customer_id = r.customer_id
+    join equipment e on e.equipment_id = r.equipment_id
+    left join employees emp on emp.employee_id = r.operator_id
+    order by r.reservation_id desc
+  `;
 
-  const customers = db
-    .prepare(
-      "SELECT customer_id, customer_name, customer_type FROM customers ORDER BY customer_name",
-    )
-    .all() as Array<{
-    customer_id: number;
-    customer_name: string;
-    customer_type: string;
-  }>;
+  const customers = await db<
+    Array<{
+      customer_id: number;
+      customer_name: string;
+      customer_type: string;
+    }>
+  >`
+    select customer_id, customer_name, customer_type
+    from customers
+    order by customer_name
+  `;
 
-  const operators = db
-    .prepare(
-      `SELECT employee_id, name, qualification, availability_status
-       FROM employees
-       WHERE availability_status = 'available' AND qualification LIKE '%Operator%'
-       ORDER BY name`,
-    )
-    .all() as Array<{
-    employee_id: number;
-    name: string;
-    qualification: string;
-    availability_status: string;
-  }>;
+  const operators = await db<
+    Array<{
+      employee_id: number;
+      name: string;
+      qualification: string;
+      availability_status: string;
+    }>
+  >`
+    select employee_id, name, qualification, availability_status
+    from employees
+    where availability_status = 'available'
+      and (qualification ilike '%Machinist%'
+           or qualification ilike '%Upholster%'
+           or qualification ilike '%Finishing%')
+    order by name
+  `;
 
   const available = equipment.filter(
     (unit) => unit.availability_status === "available",
@@ -71,8 +73,8 @@ export default async function RentalPage() {
   return (
     <div className="animate-rise">
       <PageHeader
-        title="Equipment rental & reservations"
-        subtitle="Check equipment status and operator availability before confirming a rental reservation."
+        title="Production equipment rental & reservations"
+        subtitle="Check production equipment status and operator availability before confirming a reservation."
       />
 
       <DemoNotice>
@@ -85,7 +87,7 @@ export default async function RentalPage() {
         <StatCard
           label="Available units"
           value={available}
-          hint="Cleared for rental release"
+          hint="Cleared for production use"
           tone="green"
         />
         <StatCard

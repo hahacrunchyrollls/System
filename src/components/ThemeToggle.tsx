@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icons";
 
-const STORAGE_KEY = "bimems.theme";
+const STORAGE_KEY = "coresync.theme";
 
 export function ThemeToggle({
   tone = "dark",

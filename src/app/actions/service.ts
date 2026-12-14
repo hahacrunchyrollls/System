@@ -45,26 +45,26 @@ export async function createComplaintAction(
   }
 
   const db = getDb();
-  const customer = db
-    .prepare("SELECT customer_id FROM customers WHERE customer_id = ?")
-    .get(customerId.value);
+  const [customer] = await db<[{ customer_id: number }?]>`
+    select customer_id from customers where customer_id = ${customerId.value}
+  `;
   if (!customer) {
     return { ok: false, message: "Select a valid customer.", errors: { customerId: "Invalid customer." } };
   }
 
   if (orderId !== null) {
-    const order = db
-      .prepare("SELECT order_id FROM orders WHERE order_id = ?")
-      .get(orderId);
+    const [order] = await db<[{ order_id: number }?]>`
+      select order_id from orders where order_id = ${orderId}
+    `;
     if (!order) {
       return { ok: false, message: "Select a valid order.", errors: { orderId: "Invalid order." } };
     }
   }
 
-  db.prepare(
-    `INSERT INTO complaints (customer_id, order_id, complaint_type, details, status)
-     VALUES (?, ?, ?, ?, 'open')`,
-  ).run(customerId.value, orderId, complaintType.value, details.value);
+  await db`
+    insert into complaints (customer_id, order_id, complaint_type, details, status)
+    values (${customerId.value}, ${orderId}, ${complaintType.value}, ${details.value}, 'open')
+  `;
 
   revalidatePath("/service");
   revalidatePath("/dashboard");
@@ -87,10 +87,10 @@ export async function updateComplaintStatusAction(
   }
 
   const db = getDb();
-  const result = db
-    .prepare("UPDATE complaints SET status = ? WHERE complaint_id = ?")
-    .run(status, complaintId.value);
-  if (result.changes === 0) {
+  const updated = await db`
+    update complaints set status = ${status} where complaint_id = ${complaintId.value}
+  `;
+  if (updated.count === 0) {
     return { ok: false, message: "That complaint no longer exists." };
   }
 
@@ -123,9 +123,9 @@ export async function createReplacementRequestAction(
   }
 
   const db = getDb();
-  const order = db
-    .prepare("SELECT order_code FROM orders WHERE order_id = ?")
-    .get(orderId.value) as { order_code: string } | undefined;
+  const [order] = await db<[{ order_code: string }?]>`
+    select order_code from orders where order_id = ${orderId.value}
+  `;
   if (!order) {
     return {
       ok: false,
@@ -135,9 +135,9 @@ export async function createReplacementRequestAction(
   }
 
   if (complaintId !== null) {
-    const complaint = db
-      .prepare("SELECT complaint_id FROM complaints WHERE complaint_id = ?")
-      .get(complaintId);
+    const [complaint] = await db<[{ complaint_id: number }?]>`
+      select complaint_id from complaints where complaint_id = ${complaintId}
+    `;
     if (!complaint) {
       return {
         ok: false,
@@ -147,10 +147,10 @@ export async function createReplacementRequestAction(
     }
   }
 
-  db.prepare(
-    `INSERT INTO replacement_requests (complaint_id, order_id, reason, status)
-     VALUES (?, ?, ?, 'pending_verification')`,
-  ).run(complaintId, orderId.value, reason.value);
+  await db`
+    insert into replacement_requests (complaint_id, order_id, reason, status)
+    values (${complaintId}, ${orderId.value}, ${reason.value}, 'pending_verification')
+  `;
 
   revalidatePath("/service");
   revalidatePath("/dashboard");
@@ -176,10 +176,11 @@ export async function updateReplacementStatusAction(
   }
 
   const db = getDb();
-  const result = db
-    .prepare("UPDATE replacement_requests SET status = ? WHERE replacement_id = ?")
-    .run(status, replacementId.value);
-  if (result.changes === 0) {
+  const updated = await db`
+    update replacement_requests set status = ${status}
+    where replacement_id = ${replacementId.value}
+  `;
+  if (updated.count === 0) {
     return { ok: false, message: "That replacement request no longer exists." };
   }
 

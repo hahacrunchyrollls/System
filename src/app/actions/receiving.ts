@@ -48,23 +48,23 @@ export async function createReceivingAction(
   }
 
   const db = getDb();
-  const supplier = db
-    .prepare("SELECT supplier_id FROM suppliers WHERE supplier_id = ?")
-    .get(supplierId.value);
+  const [supplier] = await db<[{ supplier_id: number }?]>`
+    select supplier_id from suppliers where supplier_id = ${supplierId.value}
+  `;
   if (!supplier) {
     return { ok: false, message: "Select a valid supplier.", errors: { supplierId: "Invalid supplier." } };
   }
 
-  const material = db
-    .prepare("SELECT material_id, unit FROM materials WHERE material_id = ?")
-    .get(materialId.value) as { material_id: number; unit: string } | undefined;
+  const [material] = await db<[{ material_id: number; unit: string }?]>`
+    select material_id, unit from materials where material_id = ${materialId.value}
+  `;
   if (!material) {
     return { ok: false, message: "Select a valid material.", errors: { materialId: "Invalid material." } };
   }
 
-  const location = db
-    .prepare("SELECT location_id FROM locations WHERE location_id = ?")
-    .get(locationId.value);
+  const [location] = await db<[{ location_id: number }?]>`
+    select location_id from locations where location_id = ${locationId.value}
+  `;
   if (!location) {
     return {
       ok: false,
@@ -74,9 +74,9 @@ export async function createReceivingAction(
   }
 
   if (poId !== null) {
-    const po = db
-      .prepare("SELECT po_id FROM purchase_orders WHERE po_id = ?")
-      .get(poId);
+    const [po] = await db<[{ po_id: number }?]>`
+      select po_id from purchase_orders where po_id = ${poId}
+    `;
     if (!po) {
       return {
         ok: false,
@@ -86,27 +86,17 @@ export async function createReceivingAction(
     }
   }
 
-  const nextId = (
-    db.prepare("SELECT COALESCE(MAX(receiving_id), 0) + 1 AS next FROM receivings").get() as {
-      next: number;
-    }
-  ).next;
-  const receivingCode = `RCV-${3000 + nextId}`;
+  const [{ next }] = await db<[{ next: number }]>`
+    select coalesce(max(receiving_id), 0) + 1 as next from receivings
+  `;
+  const receivingCode = `RCV-${3000 + next}`;
 
-  db.prepare(
-    `INSERT INTO receivings
-       (receiving_code, po_id, supplier_id, material_id, received_quantity, unit, location_id, received_date, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'received')`,
-  ).run(
-    receivingCode,
-    poId,
-    supplierId.value,
-    materialId.value,
-    quantity.value,
-    material.unit,
-    locationId.value,
-    receivedDate.value,
-  );
+  await db`
+    insert into receivings
+      (receiving_code, po_id, supplier_id, material_id, received_quantity, unit, location_id, received_date, status)
+    values (${receivingCode}, ${poId}, ${supplierId.value}, ${materialId.value},
+            ${quantity.value}, ${material.unit}, ${locationId.value}, ${receivedDate.value}, 'received')
+  `;
 
   revalidatePath("/receiving");
   revalidatePath("/dashboard");
@@ -142,19 +132,19 @@ export async function createInspectionAction(
   }
 
   const db = getDb();
-  const receiving = db
-    .prepare(
-      `SELECT r.receiving_id, r.receiving_code, r.material_id, r.received_quantity
-       FROM receivings r WHERE r.receiving_id = ?`,
-    )
-    .get(receivingId.value) as
-    | {
+  const [receiving] = await db<
+    [
+      {
         receiving_id: number;
         receiving_code: string;
         material_id: number;
         received_quantity: number;
-      }
-    | undefined;
+      }?,
+    ]
+  >`
+    select r.receiving_id, r.receiving_code, r.material_id, r.received_quantity
+    from receivings r where r.receiving_id = ${receivingId.value}
+  `;
   if (!receiving) {
     return {
       ok: false,
@@ -164,12 +154,11 @@ export async function createInspectionAction(
   }
 
   if (result === "accepted") {
-    const alreadyAccepted = db
-      .prepare(
-        "SELECT COUNT(*) AS count FROM inspections WHERE receiving_id = ? AND result = 'accepted'",
-      )
-      .get(receivingId.value) as { count: number };
-    if (alreadyAccepted.count > 0) {
+    const [{ count: alreadyAccepted }] = await db<[{ count: number }]>`
+      select count(*)::int as count from inspections
+      where receiving_id = ${receivingId.value} and result = 'accepted'
+    `;
+    if (alreadyAccepted > 0) {
       return {
         ok: false,
         message:
@@ -179,21 +168,21 @@ export async function createInspectionAction(
     }
   }
 
-  const saveInspection = db.transaction(() => {
-    db.prepare(
-      `INSERT INTO inspections
-         (receiving_id, inspector_id, result, remarks, inspection_date)
-       VALUES (?, ?, ?, ?, date('now','localtime'))`,
-    ).run(receivingId.value, user.user_id, result, remarks.value);
+  await db.begin(async (tx) => {
+    await tx`
+      insert into inspections
+        (receiving_id, inspector_id, result, remarks, inspection_date)
+      values (${receivingId.value}, ${user.user_id}, ${result}, ${remarks.value}, current_date)
+    `;
 
     if (result === "accepted") {
-      db.prepare(
-        "UPDATE materials SET quantity = quantity + ?, updated_at = datetime('now') WHERE material_id = ?",
-      ).run(receiving.received_quantity, receiving.material_id);
+      await tx`
+        update materials
+        set quantity = quantity + ${receiving.received_quantity}, updated_at = now()
+        where material_id = ${receiving.material_id}
+      `;
     }
   });
-
-  saveInspection();
   revalidatePath("/receiving");
   revalidatePath("/inventory");
   revalidatePath("/dashboard");

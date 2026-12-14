@@ -45,9 +45,9 @@ export async function createEmployeeAction(
   }
 
   const db = getDb();
-  const duplicate = db
-    .prepare("SELECT employee_id FROM employees WHERE employee_code = ?")
-    .get(employeeCode.value);
+  const [duplicate] = await db<[{ employee_id: number }?]>`
+    select employee_id from employees where lower(employee_code) = lower(${employeeCode.value})
+  `;
   if (duplicate) {
     return {
       ok: false,
@@ -56,9 +56,10 @@ export async function createEmployeeAction(
     };
   }
 
-  db.prepare(
-    "INSERT INTO employees (employee_code, name, qualification, availability_status) VALUES (?, ?, ?, ?)",
-  ).run(employeeCode.value, name.value, qualification.value, availability);
+  await db`
+    insert into employees (employee_code, name, qualification, availability_status)
+    values (${employeeCode.value}, ${name.value}, ${qualification.value}, ${availability})
+  `;
 
   revalidatePath("/employees");
   revalidatePath("/rental");
@@ -81,14 +82,15 @@ export async function updateEmployeeAvailabilityAction(
   }
 
   const db = getDb();
-  const employee = db
-    .prepare("SELECT name FROM employees WHERE employee_id = ?")
-    .get(employeeId.value) as { name: string } | undefined;
+  const [employee] = await db<[{ name: string }?]>`
+    select name from employees where employee_id = ${employeeId.value}
+  `;
   if (!employee) return { ok: false, message: "That employee record no longer exists." };
 
-  db.prepare(
-    "UPDATE employees SET availability_status = ? WHERE employee_id = ?",
-  ).run(availability, employeeId.value);
+  await db`
+    update employees set availability_status = ${availability}
+    where employee_id = ${employeeId.value}
+  `;
 
   revalidatePath("/employees");
   revalidatePath("/rental");

@@ -18,103 +18,102 @@ export default async function DashboardPage({
   const { denied } = await searchParams;
   const db = getDb();
 
-  const count = (sql: string, ...params: (string | number)[]): number =>
-    (db.prepare(sql).get(...params) as CountRow).count;
+  const openOrders = (await db<[CountRow]>`
+    select count(*)::int as count from orders
+    where status not in ('delivered', 'cancelled')
+  `)[0].count;
+  const lateDeliveries = (await db<[CountRow]>`
+    select count(*)::int as count from orders
+    where requested_delivery_date < current_date
+      and status not in ('delivered', 'cancelled')
+  `)[0].count;
+  const activeMaterials = (await db<[CountRow]>`
+    select count(*)::int as count from materials where status = 'active'
+  `)[0].count;
+  const lowStock = (await db<[CountRow]>`
+    select count(*)::int as count from materials
+    where status = 'active' and quantity <= reorder_level
+  `)[0].count;
+  const availableEquipment = (await db<[CountRow]>`
+    select count(*)::int as count from equipment where availability_status = 'available'
+  `)[0].count;
+  const awaitingInspection = (await db<[CountRow]>`
+    select count(*)::int as count from equipment where availability_status = 'awaiting_inspection'
+  `)[0].count;
+  const overdueMaintenance = (await db<[CountRow]>`
+    select count(*)::int as count from maintenance
+    where status <> 'completed' and due_date < current_date
+  `)[0].count;
+  const openComplaints = (await db<[CountRow]>`
+    select count(*)::int as count from complaints where status in ('open', 'investigating')
+  `)[0].count;
+  const pendingReplacements = (await db<[CountRow]>`
+    select count(*)::int as count from replacement_requests where status = 'pending_verification'
+  `)[0].count;
 
-  const openOrders = count(
-    "SELECT COUNT(*) AS count FROM orders WHERE status NOT IN ('delivered','cancelled')",
-  );
-  const lateDeliveries = count(
-    `SELECT COUNT(*) AS count FROM orders
-     WHERE requested_delivery_date < date('now','localtime')
-       AND status NOT IN ('delivered','cancelled')`,
-  );
-  const activeMaterials = count(
-    "SELECT COUNT(*) AS count FROM materials WHERE status = 'active'",
-  );
-  const lowStock = count(
-    "SELECT COUNT(*) AS count FROM materials WHERE status = 'active' AND quantity <= reorder_level",
-  );
-  const availableEquipment = count(
-    "SELECT COUNT(*) AS count FROM equipment WHERE availability_status = 'available'",
-  );
-  const awaitingInspection = count(
-    "SELECT COUNT(*) AS count FROM equipment WHERE availability_status = 'awaiting_inspection'",
-  );
-  const overdueMaintenance = count(
-    `SELECT COUNT(*) AS count FROM maintenance
-     WHERE status != 'completed' AND due_date < date('now','localtime')`,
-  );
-  const openComplaints = count(
-    "SELECT COUNT(*) AS count FROM complaints WHERE status IN ('open','investigating')",
-  );
-  const pendingReplacements = count(
-    "SELECT COUNT(*) AS count FROM replacement_requests WHERE status = 'pending_verification'",
-  );
+  const lateOrders = await db<
+    Array<{
+      order_id: number;
+      order_code: string;
+      requested_delivery_date: string;
+      status: string;
+      customer_name: string;
+    }>
+  >`
+    select o.order_id, o.order_code, o.requested_delivery_date, o.status,
+           c.customer_name
+    from orders o
+    join customers c on c.customer_id = o.customer_id
+    where o.requested_delivery_date < current_date
+      and o.status not in ('delivered', 'cancelled')
+    order by o.requested_delivery_date asc
+    limit 5
+  `;
 
-  const lateOrders = db
-    .prepare(
-      `SELECT o.order_id, o.order_code, o.requested_delivery_date, o.status,
-              c.customer_name
-       FROM orders o
-       JOIN customers c ON c.customer_id = o.customer_id
-       WHERE o.requested_delivery_date < date('now','localtime')
-         AND o.status NOT IN ('delivered','cancelled')
-       ORDER BY o.requested_delivery_date ASC
-       LIMIT 5`,
-    )
-    .all() as Array<{
-    order_id: number;
-    order_code: string;
-    requested_delivery_date: string;
-    status: string;
-    customer_name: string;
-  }>;
+  const overdueRows = await db<
+    Array<{
+      maintenance_id: number;
+      due_date: string;
+      status: string;
+      remarks: string;
+      equipment_code: string;
+      equipment_type: string;
+    }>
+  >`
+    select m.maintenance_id, m.due_date, m.status, m.remarks,
+           e.equipment_code, e.equipment_type
+    from maintenance m
+    join equipment e on e.equipment_id = m.equipment_id
+    where m.status <> 'completed' and m.due_date < current_date
+    order by m.due_date asc
+    limit 5
+  `;
 
-  const overdueRows = db
-    .prepare(
-      `SELECT m.maintenance_id, m.due_date, m.status, m.remarks,
-              e.equipment_code, e.equipment_type
-       FROM maintenance m
-       JOIN equipment e ON e.equipment_id = m.equipment_id
-       WHERE m.status != 'completed' AND m.due_date < date('now','localtime')
-       ORDER BY m.due_date ASC
-       LIMIT 5`,
-    )
-    .all() as Array<{
-    maintenance_id: number;
-    due_date: string;
-    status: string;
-    remarks: string;
-    equipment_code: string;
-    equipment_type: string;
-  }>;
+  const fleet = await db<Array<{ availability_status: string; count: number }>>`
+    select availability_status, count(*)::int as count
+    from equipment
+    group by availability_status
+  `;
 
-  const fleet = db
-    .prepare(
-      "SELECT availability_status, COUNT(*) AS count FROM equipment GROUP BY availability_status",
-    )
-    .all() as Array<{ availability_status: string; count: number }>;
-
-  const recentOrders = db
-    .prepare(
-      `SELECT o.order_id, o.order_code, o.order_date, o.requested_delivery_date,
-              o.status, c.customer_name,
-              (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.order_id) AS item_count
-       FROM orders o
-       JOIN customers c ON c.customer_id = o.customer_id
-       ORDER BY o.order_id DESC
-       LIMIT 6`,
-    )
-    .all() as Array<{
-    order_id: number;
-    order_code: string;
-    order_date: string;
-    requested_delivery_date: string;
-    status: string;
-    customer_name: string;
-    item_count: number;
-  }>;
+  const recentOrders = await db<
+    Array<{
+      order_id: number;
+      order_code: string;
+      order_date: string;
+      requested_delivery_date: string;
+      status: string;
+      customer_name: string;
+      item_count: number;
+    }>
+  >`
+    select o.order_id, o.order_code, o.order_date, o.requested_delivery_date,
+           o.status, c.customer_name,
+           (select count(*) from order_items oi where oi.order_id = o.order_id)::int as item_count
+    from orders o
+    join customers c on c.customer_id = o.customer_id
+    order by o.order_id desc
+    limit 6
+  `;
 
   const today = new Intl.DateTimeFormat("en-PH", {
     weekday: "long",
@@ -127,7 +126,7 @@ export default async function DashboardPage({
     <div className="animate-rise">
       <PageHeader
         title={`Good day, ${user.full_name.split(" ")[0]}`}
-        subtitle="Consolidated view of orders, inventory, rentals, maintenance and service concerns."
+        subtitle="Consolidated view of furniture orders, stock, production, maintenance and service concerns."
         meta={
           <div className="text-right">
             <p className="text-xs font-medium text-stone-500">{today}</p>
@@ -168,9 +167,9 @@ export default async function DashboardPage({
           tone="amber"
         />
         <StatCard
-          label="Available equipment"
+          label="Available production equipment"
           value={availableEquipment}
-          hint="Cleared for rental release"
+          hint="Cleared for production use"
           tone="green"
         />
         <StatCard
@@ -182,7 +181,7 @@ export default async function DashboardPage({
         <StatCard
           label="Awaiting inspection"
           value={awaitingInspection}
-          hint="Cannot be released for rental"
+          hint="Cannot be released for production"
           tone="orange"
         />
         <StatCard
@@ -244,7 +243,7 @@ export default async function DashboardPage({
         <Card>
           <CardHeader
             title="Overdue maintenance"
-            subtitle="Equipment that may not be cleared for release"
+            subtitle="Production equipment that may not be cleared for use"
           />
           <div className="table-wrap">
             <table className="w-full">
@@ -288,7 +287,7 @@ export default async function DashboardPage({
         <Card className="xl:col-span-2">
           <CardHeader
             title="Recent orders"
-            subtitle="Latest material orders recorded in the system"
+            subtitle="Latest furniture orders recorded in the system"
           />
           <div className="table-wrap">
             <table className="w-full">
@@ -334,7 +333,7 @@ export default async function DashboardPage({
 
         <div className="space-y-6">
           <Card>
-            <CardHeader title="Equipment fleet status" />
+            <CardHeader title="Production equipment status" />
             <ul className="divide-y divide-stone-100">
               {fleet.map((row) => (
                 <li

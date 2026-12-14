@@ -44,9 +44,9 @@ export async function createUserAction(
   }
 
   const db = getDb();
-  const duplicate = db
-    .prepare("SELECT user_id FROM users WHERE username = ?")
-    .get(username.value);
+  const [duplicate] = await db<[{ user_id: number }?]>`
+    select user_id from users where lower(username) = lower(${username.value})
+  `;
   if (duplicate) {
     return {
       ok: false,
@@ -55,9 +55,10 @@ export async function createUserAction(
     };
   }
 
-  db.prepare(
-    "INSERT INTO users (full_name, username, password_hash, role) VALUES (?, ?, ?, ?)",
-  ).run(fullName.value, username.value, hashPassword(password), role);
+  await db`
+    insert into users (full_name, username, password_hash, role)
+    values (${fullName.value}, ${username.value}, ${hashPassword(password)}, ${role})
+  `;
 
   revalidatePath("/users");
   return {
@@ -81,16 +82,15 @@ export async function toggleUserStatusAction(
   }
 
   const db = getDb();
-  const target = db
-    .prepare("SELECT username, status FROM users WHERE user_id = ?")
-    .get(userId.value) as { username: string; status: string } | undefined;
+  const [target] = await db<[{ username: string; status: string }?]>`
+    select username, status from users where user_id = ${userId.value}
+  `;
   if (!target) return { ok: false, message: "That user account no longer exists." };
 
   const nextStatus = target.status === "active" ? "inactive" : "active";
-  db.prepare("UPDATE users SET status = ? WHERE user_id = ?").run(
-    nextStatus,
-    userId.value,
-  );
+  await db`
+    update users set status = ${nextStatus} where user_id = ${userId.value}
+  `;
 
   revalidatePath("/users");
   return {

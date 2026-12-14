@@ -1,4 +1,4 @@
-# Testing Summary — BIMEMS
+# Testing Summary — CoreSync
 
 The automated end-to-end checks are defined in `scripts/e2e.mjs` and executed with:
 

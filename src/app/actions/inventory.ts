@@ -94,9 +94,9 @@ export async function createMaterialAction(
   const data = parsed.data;
 
   const db = getDb();
-  const duplicate = db
-    .prepare("SELECT material_id FROM materials WHERE item_code = ?")
-    .get(data.itemCode);
+  const [duplicate] = await db<[{ material_id: number }?]>`
+    select material_id from materials where lower(item_code) = lower(${data.itemCode})
+  `;
   if (duplicate) {
     return {
       ok: false,
@@ -105,9 +105,9 @@ export async function createMaterialAction(
     };
   }
 
-  const location = db
-    .prepare("SELECT location_id FROM locations WHERE location_id = ?")
-    .get(data.locationId);
+  const [location] = await db<[{ location_id: number }?]>`
+    select location_id from locations where location_id = ${data.locationId}
+  `;
   if (!location) {
     return {
       ok: false,
@@ -116,19 +116,12 @@ export async function createMaterialAction(
     };
   }
 
-  db.prepare(
-    `INSERT INTO materials
-       (item_code, description, category, unit, quantity, reorder_level, location_id, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`,
-  ).run(
-    data.itemCode,
-    data.description,
-    data.category,
-    data.unit,
-    data.quantity,
-    data.reorderLevel,
-    data.locationId,
-  );
+  await db`
+    insert into materials
+      (item_code, description, category, unit, quantity, reorder_level, location_id, status)
+    values (${data.itemCode}, ${data.description}, ${data.category}, ${data.unit},
+            ${data.quantity}, ${data.reorderLevel}, ${data.locationId}, 'active')
+  `;
 
   revalidatePath("/inventory");
   revalidatePath("/dashboard");
@@ -158,16 +151,17 @@ export async function updateMaterialAction(
   const status = statusRaw === "inactive" ? "inactive" : "active";
 
   const db = getDb();
-  const existing = db
-    .prepare("SELECT material_id FROM materials WHERE material_id = ?")
-    .get(materialId.value);
+  const [existing] = await db<[{ material_id: number }?]>`
+    select material_id from materials where material_id = ${materialId.value}
+  `;
   if (!existing) {
     return { ok: false, message: "That inventory record no longer exists." };
   }
 
-  const duplicate = db
-    .prepare("SELECT material_id FROM materials WHERE item_code = ? AND material_id != ?")
-    .get(data.itemCode, materialId.value);
+  const [duplicate] = await db<[{ material_id: number }?]>`
+    select material_id from materials
+    where lower(item_code) = lower(${data.itemCode}) and material_id <> ${materialId.value}
+  `;
   if (duplicate) {
     return {
       ok: false,
@@ -176,23 +170,15 @@ export async function updateMaterialAction(
     };
   }
 
-  db.prepare(
-    `UPDATE materials
-     SET item_code = ?, description = ?, category = ?, unit = ?,
-         quantity = ?, reorder_level = ?, location_id = ?, status = ?,
-         updated_at = datetime('now')
-     WHERE material_id = ?`,
-  ).run(
-    data.itemCode,
-    data.description,
-    data.category,
-    data.unit,
-    data.quantity,
-    data.reorderLevel,
-    data.locationId,
-    status,
-    materialId.value,
-  );
+  await db`
+    update materials
+    set item_code = ${data.itemCode}, description = ${data.description},
+        category = ${data.category}, unit = ${data.unit},
+        quantity = ${data.quantity}, reorder_level = ${data.reorderLevel},
+        location_id = ${data.locationId}, status = ${status},
+        updated_at = now()
+    where material_id = ${materialId.value}
+  `;
 
   revalidatePath("/inventory");
   revalidatePath("/dashboard");
@@ -211,23 +197,26 @@ export async function deleteMaterialAction(
   if (materialId.error) return { ok: false, message: materialId.error };
 
   const db = getDb();
-  const material = db
-    .prepare("SELECT material_id, item_code, status FROM materials WHERE material_id = ?")
-    .get(materialId.value) as
-    | { material_id: number; item_code: string; status: string }
-    | undefined;
+  const [material] = await db<
+    [{ material_id: number; item_code: string; status: string }?]
+  >`
+    select material_id, item_code, status from materials
+    where material_id = ${materialId.value}
+  `;
   if (!material) {
     return { ok: false, message: "That inventory record no longer exists." };
   }
 
-  const referenced = db
-    .prepare("SELECT COUNT(*) AS count FROM order_items WHERE material_id = ?")
-    .get(materialId.value) as { count: number };
+  const [{ count: referencedCount }] = await db<[{ count: number }]>`
+    select count(*)::int as count from order_items
+    where material_id = ${materialId.value}
+  `;
 
-  if (referenced.count > 0) {
-    db.prepare(
-      "UPDATE materials SET status = 'inactive', updated_at = datetime('now') WHERE material_id = ?",
-    ).run(materialId.value);
+  if (referencedCount > 0) {
+    await db`
+      update materials set status = 'inactive', updated_at = now()
+      where material_id = ${materialId.value}
+    `;
     revalidatePath("/inventory");
     return {
       ok: true,
@@ -235,7 +224,7 @@ export async function deleteMaterialAction(
     };
   }
 
-  db.prepare("DELETE FROM materials WHERE material_id = ?").run(materialId.value);
+  await db`delete from materials where material_id = ${materialId.value}`;
   revalidatePath("/inventory");
   revalidatePath("/dashboard");
   return { ok: true, message: `${material.item_code} was deleted.` };

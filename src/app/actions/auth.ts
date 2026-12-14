@@ -33,7 +33,7 @@ export async function loginAction(
     };
   }
 
-  const user = authenticate(username, password);
+  const user = await authenticate(username, password);
   if (!user) {
     return {
       ok: false,
@@ -79,9 +79,9 @@ export async function registerAction(
   }
 
   const db = getDb();
-  const existing = db
-    .prepare("SELECT user_id FROM users WHERE username = ?")
-    .get(username);
+  const [existing] = await db<[{ user_id: number }?]>`
+    select user_id from users where lower(username) = lower(${username})
+  `;
   if (existing) {
     return {
       ok: false,
@@ -90,13 +90,13 @@ export async function registerAction(
     };
   }
 
-  const result = db
-    .prepare(
-      "INSERT INTO users (full_name, username, password_hash, role) VALUES (?, ?, ?, ?)",
-    )
-    .run(fullName, username, hashPassword(password), role);
+  const [result] = await db<[{ user_id: number }]>`
+    insert into users (full_name, username, password_hash, role)
+    values (${fullName}, ${username}, ${hashPassword(password)}, ${role})
+    returning user_id
+  `;
 
-  await setSessionCookie(Number(result.lastInsertRowid));
+  await setSessionCookie(result.user_id);
   redirect("/dashboard");
 }
 

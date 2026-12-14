@@ -4,11 +4,11 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "BIMEMS | BuildCore",
-    template: "%s | BIMEMS",
+    default: "CoreSync",
+    template: "%s | CoreSync",
   },
   description:
-    "BuildCore Integrated Materials and Equipment Management System — construction materials distribution and equipment rental operations.",
+    "CoreSync Furniture Manufacturing and Retail Operations System — furniture orders, inventory, production, rentals and customer service.",
 };
 
 export default function RootLayout({
@@ -19,7 +19,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var k='bimems.theme';var s=localStorage.getItem(k);var d=s?s==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;if(d){document.documentElement.classList.add('dark');}}catch(e){}})();`,
+            __html: `(function(){try{var k='coresync.theme';var s=localStorage.getItem(k);var d=s?s==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;if(d){document.documentElement.classList.add('dark');}}catch(e){}})();`,
           }}
         />
       </head>

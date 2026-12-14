@@ -40,9 +40,9 @@ export async function createMaintenanceAction(
   }
 
   const db = getDb();
-  const equipment = db
-    .prepare("SELECT equipment_code FROM equipment WHERE equipment_id = ?")
-    .get(equipmentId.value) as { equipment_code: string } | undefined;
+  const [equipment] = await db<[{ equipment_code: string }?]>`
+    select equipment_code from equipment where equipment_id = ${equipmentId.value}
+  `;
   if (!equipment) {
     return {
       ok: false,
@@ -51,14 +51,16 @@ export async function createMaintenanceAction(
     };
   }
 
-  db.transaction(() => {
-    db.prepare(
-      "INSERT INTO maintenance (equipment_id, due_date, status, remarks) VALUES (?, ?, 'scheduled', ?)",
-    ).run(equipmentId.value, dueDate.value, remarks.value);
-    db.prepare(
-      "UPDATE equipment SET availability_status = 'under_maintenance' WHERE equipment_id = ? AND availability_status = 'available'",
-    ).run(equipmentId.value);
-  })();
+  await db.begin(async (tx) => {
+    await tx`
+      insert into maintenance (equipment_id, due_date, status, remarks)
+      values (${equipmentId.value}, ${dueDate.value}, 'scheduled', ${remarks.value})
+    `;
+    await tx`
+      update equipment set availability_status = 'under_maintenance'
+      where equipment_id = ${equipmentId.value} and availability_status = 'available'
+    `;
+  });
 
   revalidatePath("/maintenance");
   revalidatePath("/rental");
@@ -81,49 +83,50 @@ export async function completeMaintenanceAction(
   if (maintenanceId.error) return { ok: false, message: maintenanceId.error };
 
   const db = getDb();
-  const record = db
-    .prepare(
-      `SELECT m.maintenance_id, m.equipment_id, m.status, e.equipment_code
-       FROM maintenance m
-       JOIN equipment e ON e.equipment_id = m.equipment_id
-       WHERE m.maintenance_id = ?`,
-    )
-    .get(maintenanceId.value) as
-    | {
+  const [record] = await db<
+    [
+      {
         maintenance_id: number;
         equipment_id: number;
         status: string;
         equipment_code: string;
-      }
-    | undefined;
+      }?,
+    ]
+  >`
+    select m.maintenance_id, m.equipment_id, m.status, e.equipment_code
+    from maintenance m
+    join equipment e on e.equipment_id = m.equipment_id
+    where m.maintenance_id = ${maintenanceId.value}
+  `;
   if (!record) return { ok: false, message: "That maintenance record no longer exists." };
   if (record.status === "completed") {
     return { ok: false, message: "That maintenance activity is already completed." };
   }
 
-  const remaining = db
-    .prepare(
-      "SELECT COUNT(*) AS count FROM maintenance WHERE equipment_id = ? AND status != 'completed' AND maintenance_id != ?",
-    )
-    .get(record.equipment_id, record.maintenance_id) as { count: number };
+  const [{ count: remaining }] = await db<[{ count: number }]>`
+    select count(*)::int as count from maintenance
+    where equipment_id = ${record.equipment_id}
+      and status <> 'completed' and maintenance_id <> ${record.maintenance_id}
+  `;
 
-  db.transaction(() => {
-    db.prepare(
-      "UPDATE maintenance SET status = 'completed', work_date = date('now','localtime') WHERE maintenance_id = ?",
-    ).run(record.maintenance_id);
+  await db.begin(async (tx) => {
+    await tx`
+      update maintenance set status = 'completed', work_date = current_date
+      where maintenance_id = ${record.maintenance_id}
+    `;
 
-    if (remaining.count === 0) {
-      db.prepare(
-        `UPDATE equipment
-         SET availability_status = CASE
-               WHEN availability_status = 'under_maintenance' THEN 'awaiting_inspection'
-               ELSE availability_status
-             END,
-             condition_status = 'inspection_pending'
-         WHERE equipment_id = ?`,
-      ).run(record.equipment_id);
+    if (remaining === 0) {
+      await tx`
+        update equipment
+        set availability_status = case
+              when availability_status = 'under_maintenance' then 'awaiting_inspection'
+              else availability_status
+            end,
+            condition_status = 'inspection_pending'
+        where equipment_id = ${record.equipment_id}
+      `;
     }
-  })();
+  });
 
   revalidatePath("/maintenance");
   revalidatePath("/rental");
@@ -146,32 +149,31 @@ export async function clearEquipmentAction(
   if (equipmentId.error) return { ok: false, message: equipmentId.error };
 
   const db = getDb();
-  const equipment = db
-    .prepare(
-      "SELECT equipment_id, equipment_code, availability_status FROM equipment WHERE equipment_id = ?",
-    )
-    .get(equipmentId.value) as
-    | { equipment_id: number; equipment_code: string; availability_status: string }
-    | undefined;
+  const [equipment] = await db<
+    [{ equipment_id: number; equipment_code: string; availability_status: string }?]
+  >`
+    select equipment_id, equipment_code, availability_status from equipment
+    where equipment_id = ${equipmentId.value}
+  `;
   if (!equipment) {
     return { ok: false, message: "That equipment unit no longer exists." };
   }
 
-  const open = db
-    .prepare(
-      "SELECT COUNT(*) AS count FROM maintenance WHERE equipment_id = ? AND status != 'completed'",
-    )
-    .get(equipmentId.value) as { count: number };
-  if (open.count > 0) {
+  const [{ count: open }] = await db<[{ count: number }]>`
+    select count(*)::int as count from maintenance
+    where equipment_id = ${equipmentId.value} and status <> 'completed'
+  `;
+  if (open > 0) {
     return {
       ok: false,
       message: `${equipment.equipment_code} still has open maintenance activities and cannot be cleared for rental.`,
     };
   }
 
-  db.prepare(
-    "UPDATE equipment SET availability_status = 'available', condition_status = 'good' WHERE equipment_id = ?",
-  ).run(equipmentId.value);
+  await db`
+    update equipment set availability_status = 'available', condition_status = 'good'
+    where equipment_id = ${equipmentId.value}
+  `;
 
   revalidatePath("/maintenance");
   revalidatePath("/rental");

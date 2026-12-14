@@ -36,9 +36,10 @@ export async function createSupplierAction(
   }
 
   const db = getDb();
-  db.prepare(
-    "INSERT INTO suppliers (supplier_name, contact_details) VALUES (?, ?)",
-  ).run(name.value, contact.value);
+  await db`
+    insert into suppliers (supplier_name, contact_details)
+    values (${name.value}, ${contact.value})
+  `;
 
   revalidatePath("/procurement");
   return { ok: true, message: `Supplier ${name.value} was added.` };
@@ -67,9 +68,9 @@ export async function createPurchaseRequestAction(
   }
 
   const db = getDb();
-  const material = db
-    .prepare("SELECT material_id FROM materials WHERE material_id = ?")
-    .get(materialId.value);
+  const [material] = await db<[{ material_id: number }?]>`
+    select material_id from materials where material_id = ${materialId.value}
+  `;
   if (!material) {
     return {
       ok: false,
@@ -78,11 +79,11 @@ export async function createPurchaseRequestAction(
     };
   }
 
-  db.prepare(
-    `INSERT INTO purchase_requests
-       (material_id, requested_quantity, reason, status, requested_by)
-     VALUES (?, ?, ?, 'pending', ?)`,
-  ).run(materialId.value, quantity.value, reason.value, user.user_id);
+  await db`
+    insert into purchase_requests
+      (material_id, requested_quantity, reason, status, requested_by)
+    values (${materialId.value}, ${quantity.value}, ${reason.value}, 'pending', ${user.user_id})
+  `;
 
   revalidatePath("/procurement");
   return { ok: true, message: "Purchase request was recorded." };
@@ -106,10 +107,11 @@ export async function updatePurchaseRequestStatusAction(
   }
 
   const db = getDb();
-  const result = db
-    .prepare("UPDATE purchase_requests SET status = ? WHERE request_id = ?")
-    .run(status, requestId.value);
-  if (result.changes === 0) {
+  const updated = await db`
+    update purchase_requests set status = ${status}
+    where request_id = ${requestId.value}
+  `;
+  if (updated.count === 0) {
     return { ok: false, message: "That purchase request no longer exists." };
   }
 
@@ -141,9 +143,9 @@ export async function createPurchaseOrderAction(
   }
 
   const db = getDb();
-  const supplier = db
-    .prepare("SELECT supplier_id FROM suppliers WHERE supplier_id = ?")
-    .get(supplierId.value);
+  const [supplier] = await db<[{ supplier_id: number }?]>`
+    select supplier_id from suppliers where supplier_id = ${supplierId.value}
+  `;
   if (!supplier) {
     return {
       ok: false,
@@ -151,9 +153,9 @@ export async function createPurchaseOrderAction(
       errors: { supplierId: "Select a valid supplier." },
     };
   }
-  const request = db
-    .prepare("SELECT request_id FROM purchase_requests WHERE request_id = ?")
-    .get(requestId.value);
+  const [request] = await db<[{ request_id: number }?]>`
+    select request_id from purchase_requests where request_id = ${requestId.value}
+  `;
   if (!request) {
     return {
       ok: false,
@@ -162,18 +164,16 @@ export async function createPurchaseOrderAction(
     };
   }
 
-  const nextId = (
-    db.prepare("SELECT COALESCE(MAX(po_id), 0) + 1 AS next FROM purchase_orders").get() as {
-      next: number;
-    }
-  ).next;
-  const poCode = `PO-${2000 + nextId}`;
+  const [{ next }] = await db<[{ next: number }]>`
+    select coalesce(max(po_id), 0) + 1 as next from purchase_orders
+  `;
+  const poCode = `PO-${2000 + next}`;
 
-  db.prepare(
-    `INSERT INTO purchase_orders
-       (po_code, supplier_id, request_id, order_date, status, remarks)
-     VALUES (?, ?, ?, date('now','localtime'), 'draft', ?)`,
-  ).run(poCode, supplierId.value, requestId.value, remarks.value);
+  await db`
+    insert into purchase_orders
+      (po_code, supplier_id, request_id, order_date, status, remarks)
+    values (${poCode}, ${supplierId.value}, ${requestId.value}, current_date, 'draft', ${remarks.value})
+  `;
 
   revalidatePath("/procurement");
   return { ok: true, message: `Purchase order ${poCode} was created as a draft.` };
@@ -197,10 +197,10 @@ export async function updatePurchaseOrderStatusAction(
   }
 
   const db = getDb();
-  const result = db
-    .prepare("UPDATE purchase_orders SET status = ? WHERE po_id = ?")
-    .run(status, poId.value);
-  if (result.changes === 0) {
+  const updated = await db`
+    update purchase_orders set status = ${status} where po_id = ${poId.value}
+  `;
+  if (updated.count === 0) {
     return { ok: false, message: "That purchase order no longer exists." };
   }
 

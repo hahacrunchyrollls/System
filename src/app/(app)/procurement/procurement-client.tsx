@@ -413,7 +413,7 @@ function SupplierForm({
           id="supplierName"
           name="supplierName"
           className="input"
-          placeholder="e.g. Visayas Cement Traders"
+          placeholder="e.g. Cebu Hardwood Traders"
         />
         {state.errors?.supplierName ? (
           <p className="mt-1 text-[11px] text-red-600">{state.errors.supplierName}</p>

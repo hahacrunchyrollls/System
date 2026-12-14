@@ -1,186 +1,52 @@
-import Database from "better-sqlite3";
-import fs from "node:fs";
-import path from "node:path";
+import postgres from "postgres";
 import { hashPassword } from "./password";
 
+/**
+ * Supabase (Postgres) access.
+ *
+ * The schema lives in supabase/schema.sql and is applied once per project
+ * (SQL editor or `psql -f`). This module only connects, creates the demo rows
+ * when the database is empty, and exposes the `sql` client.
+ *
+ * Every query is asynchronous because Postgres is; callers `await` the
+ * tagged template it returns.
+ */
+
+type Sql = ReturnType<typeof postgres>;
+
 const globalForDb = globalThis as unknown as {
-  __buildcoreDb?: InstanceType<typeof Database>;
+  __coresyncSql?: Sql;
 };
 
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS users (
-  user_id       INTEGER PRIMARY KEY AUTOINCREMENT,
-  full_name     TEXT NOT NULL,
-  username      TEXT COLLATE NOCASE NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  role          TEXT NOT NULL,
-  status        TEXT NOT NULL DEFAULT 'active',
-  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
-);
+function connectionString(): string {
+  const raw =
+    process.env.SUPABASE_DB_URL ??
+    process.env.DATABASE_URL ??
+    "";
+  if (!raw) {
+    throw new Error(
+      "SUPABASE_DB_URL is not set. Copy the connection string from Supabase " +
+        "(Project Settings -> Database) into the environment, for example " +
+        "postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres",
+    );
+  }
+  // The pooler and direct hosts both need TLS; Supabase ships a public CA.
+  return raw.includes("sslmode=") ? raw : `${raw}${raw.includes("?") ? "&" : "?"}sslmode=require`;
+}
 
-CREATE TABLE IF NOT EXISTS locations (
-  location_id   INTEGER PRIMARY KEY AUTOINCREMENT,
-  facility_name TEXT NOT NULL,
-  storage_area  TEXT NOT NULL,
-  location_code TEXT COLLATE NOCASE NOT NULL UNIQUE
-);
+export function getDb(): Sql {
+  if (globalForDb.__coresyncSql) return globalForDb.__coresyncSql;
 
-CREATE TABLE IF NOT EXISTS materials (
-  material_id   INTEGER PRIMARY KEY AUTOINCREMENT,
-  item_code     TEXT COLLATE NOCASE NOT NULL UNIQUE,
-  description   TEXT NOT NULL,
-  category      TEXT NOT NULL DEFAULT '',
-  unit          TEXT NOT NULL,
-  quantity      REAL NOT NULL DEFAULT 0 CHECK (quantity >= 0),
-  reorder_level REAL NOT NULL DEFAULT 0,
-  location_id   INTEGER NOT NULL REFERENCES locations(location_id),
-  status        TEXT NOT NULL DEFAULT 'active',
-  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
-);
+  const sql = postgres(connectionString(), {
+    max: Number(process.env.SUPABASE_POOL_MAX ?? 5),
+    idle_timeout: 20,
+    connect_timeout: 15,
+    prepare: false, // transaction pooler (port 6543) does not support them
+  });
 
-CREATE TABLE IF NOT EXISTS customers (
-  customer_id    INTEGER PRIMARY KEY AUTOINCREMENT,
-  customer_name  TEXT NOT NULL,
-  contact_details TEXT NOT NULL DEFAULT '',
-  customer_type  TEXT NOT NULL DEFAULT ''
-);
-
-CREATE TABLE IF NOT EXISTS orders (
-  order_id      INTEGER PRIMARY KEY AUTOINCREMENT,
-  order_code    TEXT COLLATE NOCASE NOT NULL UNIQUE,
-  customer_id   INTEGER NOT NULL REFERENCES customers(customer_id),
-  order_date    TEXT NOT NULL,
-  requested_delivery_date TEXT NOT NULL,
-  status        TEXT NOT NULL DEFAULT 'pending',
-  remarks       TEXT NOT NULL DEFAULT '',
-  created_by    INTEGER REFERENCES users(user_id),
-  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE TABLE IF NOT EXISTS order_items (
-  order_item_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  order_id      INTEGER NOT NULL REFERENCES orders(order_id) ON DELETE CASCADE,
-  material_id   INTEGER NOT NULL REFERENCES materials(material_id),
-  quantity      REAL NOT NULL CHECK (quantity > 0),
-  unit          TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS suppliers (
-  supplier_id    INTEGER PRIMARY KEY AUTOINCREMENT,
-  supplier_name  TEXT NOT NULL,
-  contact_details TEXT NOT NULL DEFAULT ''
-);
-
-CREATE TABLE IF NOT EXISTS purchase_requests (
-  request_id    INTEGER PRIMARY KEY AUTOINCREMENT,
-  material_id   INTEGER NOT NULL REFERENCES materials(material_id),
-  requested_quantity REAL NOT NULL CHECK (requested_quantity > 0),
-  reason        TEXT NOT NULL DEFAULT '',
-  status        TEXT NOT NULL DEFAULT 'pending',
-  requested_by  INTEGER REFERENCES users(user_id),
-  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE TABLE IF NOT EXISTS purchase_orders (
-  po_id      INTEGER PRIMARY KEY AUTOINCREMENT,
-  po_code    TEXT COLLATE NOCASE NOT NULL UNIQUE,
-  supplier_id INTEGER NOT NULL REFERENCES suppliers(supplier_id),
-  request_id  INTEGER REFERENCES purchase_requests(request_id),
-  order_date  TEXT NOT NULL,
-  status      TEXT NOT NULL DEFAULT 'draft',
-  remarks     TEXT NOT NULL DEFAULT ''
-);
-
-CREATE TABLE IF NOT EXISTS receivings (
-  receiving_id   INTEGER PRIMARY KEY AUTOINCREMENT,
-  receiving_code TEXT COLLATE NOCASE NOT NULL UNIQUE,
-  po_id          INTEGER REFERENCES purchase_orders(po_id),
-  supplier_id    INTEGER NOT NULL REFERENCES suppliers(supplier_id),
-  material_id    INTEGER NOT NULL REFERENCES materials(material_id),
-  received_quantity REAL NOT NULL CHECK (received_quantity > 0),
-  unit           TEXT NOT NULL,
-  location_id    INTEGER NOT NULL REFERENCES locations(location_id),
-  received_date  TEXT NOT NULL,
-  status         TEXT NOT NULL DEFAULT 'received',
-  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE TABLE IF NOT EXISTS inspections (
-  inspection_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  receiving_id  INTEGER NOT NULL REFERENCES receivings(receiving_id),
-  inspector_id  INTEGER REFERENCES users(user_id),
-  result        TEXT NOT NULL DEFAULT 'for_review',
-  remarks       TEXT NOT NULL DEFAULT '',
-  inspection_date TEXT NOT NULL,
-  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE TABLE IF NOT EXISTS equipment (
-  equipment_id   INTEGER PRIMARY KEY AUTOINCREMENT,
-  equipment_code TEXT COLLATE NOCASE NOT NULL UNIQUE,
-  equipment_type TEXT NOT NULL,
-  condition_status TEXT NOT NULL DEFAULT 'good',
-  availability_status TEXT NOT NULL DEFAULT 'available',
-  remarks        TEXT NOT NULL DEFAULT ''
-);
-
-CREATE TABLE IF NOT EXISTS employees (
-  employee_id   INTEGER PRIMARY KEY AUTOINCREMENT,
-  employee_code TEXT COLLATE NOCASE NOT NULL UNIQUE,
-  name          TEXT NOT NULL,
-  qualification TEXT NOT NULL,
-  availability_status TEXT NOT NULL DEFAULT 'available'
-);
-
-CREATE TABLE IF NOT EXISTS reservations (
-  reservation_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  reservation_code TEXT COLLATE NOCASE NOT NULL UNIQUE,
-  customer_id   INTEGER NOT NULL REFERENCES customers(customer_id),
-  equipment_id  INTEGER NOT NULL REFERENCES equipment(equipment_id),
-  operator_id   INTEGER REFERENCES employees(employee_id),
-  start_date    TEXT NOT NULL,
-  end_date      TEXT NOT NULL,
-  status        TEXT NOT NULL DEFAULT 'confirmed',
-  created_by    INTEGER REFERENCES users(user_id),
-  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE TABLE IF NOT EXISTS maintenance (
-  maintenance_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  equipment_id   INTEGER NOT NULL REFERENCES equipment(equipment_id),
-  due_date       TEXT NOT NULL,
-  work_date      TEXT,
-  status         TEXT NOT NULL DEFAULT 'scheduled',
-  remarks        TEXT NOT NULL DEFAULT '',
-  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE TABLE IF NOT EXISTS complaints (
-  complaint_id   INTEGER PRIMARY KEY AUTOINCREMENT,
-  customer_id    INTEGER NOT NULL REFERENCES customers(customer_id),
-  order_id       INTEGER REFERENCES orders(order_id),
-  complaint_type TEXT NOT NULL,
-  details        TEXT NOT NULL,
-  status         TEXT NOT NULL DEFAULT 'open',
-  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE TABLE IF NOT EXISTS replacement_requests (
-  replacement_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  complaint_id   INTEGER REFERENCES complaints(complaint_id),
-  order_id       INTEGER NOT NULL REFERENCES orders(order_id),
-  reason         TEXT NOT NULL,
-  status         TEXT NOT NULL DEFAULT 'pending_verification',
-  created_at     TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE INDEX IF NOT EXISTS idx_materials_status ON materials(status);
-CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
-CREATE INDEX IF NOT EXISTS idx_reservations_equipment ON reservations(equipment_id);
-CREATE INDEX IF NOT EXISTS idx_maintenance_equipment ON maintenance(equipment_id);
-CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
-`;
+  globalForDb.__coresyncSql = sql;
+  return sql;
+}
 
 function isoDate(offsetDays = 0): string {
   const d = new Date();
@@ -188,25 +54,20 @@ function isoDate(offsetDays = 0): string {
   return d.toISOString().slice(0, 10);
 }
 
-function isoNow(offsetDays = 0): string {
-  return `${isoDate(offsetDays)} ${new Date().toISOString().slice(11, 19)}`;
-}
+/**
+ * Insert the demonstration dataset when the users table is empty.
+ *
+ * Runs inside one transaction so a failure leaves the database clean. The
+ * seed is idempotent by construction: it only runs when no account exists.
+ */
+export async function seedIfEmpty(sql: Sql): Promise<void> {
+  const [{ count }] = await sql<[{ count: number }]>`
+    select count(*)::int as count from users
+  `;
+  if (count > 0) return;
 
-function migrate(db: InstanceType<typeof Database>) {
-  db.exec(SCHEMA);
-}
-
-function seedIfEmpty(db: InstanceType<typeof Database>) {
-  const userCount = db
-    .prepare("SELECT COUNT(*) AS count FROM users")
-    .get() as { count: number };
-  if (userCount.count > 0) return;
-
-  const seed = db.transaction(() => {
+  await sql.begin(async (tx) => {
     // ---------------------------------------------------------------- users
-    const insertUser = db.prepare(
-      "INSERT INTO users (full_name, username, password_hash, role) VALUES (?, ?, ?, ?)",
-    );
     const users: Array<[string, string, string, string]> = [
       ["Ana Reyes", "admin", "Admin@123", "administrator"],
       ["Marco Dela Cruz", "sales", "Sales@123", "sales"],
@@ -220,89 +81,91 @@ function seedIfEmpty(db: InstanceType<typeof Database>) {
       ["Victor Uy", "manager", "Manager@123", "management"],
     ];
     for (const [name, username, password, role] of users) {
-      insertUser.run(name, username, hashPassword(password), role);
+      await tx`
+        insert into users (full_name, username, password_hash, role)
+        values (${name}, ${username}, ${hashPassword(password)}, ${role})
+      `;
     }
 
-    const userId = (username: string) =>
-      (
-        db.prepare("SELECT user_id FROM users WHERE username = ?").get(username) as {
-          user_id: number;
-        }
-      ).user_id;
+    const userId = async (username: string): Promise<number> => {
+      const [row] = await tx<[{ user_id: number }]>`
+        select user_id from users where username = ${username}
+      `;
+      return row.user_id;
+    };
 
     // ------------------------------------------------------------ locations
-    const insertLocation = db.prepare(
-      "INSERT INTO locations (facility_name, storage_area, location_code) VALUES (?, ?, ?)",
-    );
     const locations: Array<[string, string, string]> = [
       ["North Warehouse", "Indoor Area A", "WH-N-A"],
       ["Central Depot", "Indoor Area B", "WH-C-B"],
       ["South Yard", "Outdoor Storage", "WH-S-Y"],
     ];
-    locations.forEach((loc) => insertLocation.run(...loc));
+    for (const [facility, area, code] of locations) {
+      await tx`
+        insert into locations (facility_name, storage_area, location_code)
+        values (${facility}, ${area}, ${code})
+      `;
+    }
 
     // ------------------------------------------------------------ materials
-    const insertMaterial = db.prepare(
-      `INSERT INTO materials
-         (item_code, description, category, unit, quantity, reorder_level, location_id, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`,
-    );
     const materials: Array<[string, string, string, string, number, number, number]> = [
-      ["MAT-001", "Portland Cement 40 kg", "Cement", "bag", 320, 100, 1],
-      ["MAT-002", "Deformed Steel Bar 10 mm", "Steel", "length", 850, 200, 3],
-      ["MAT-003", "PVC Pipe 2 in", "Plumbing", "piece", 140, 50, 1],
-      ["MAT-004", "THHN Wire #12", "Electrical", "roll", 60, 25, 2],
-      ["MAT-005", "Safety Helmet", "Safety Equipment", "piece", 95, 30, 2],
-      ["MAT-006", "Hollow Blocks 4 in", "Masonry", "piece", 1200, 300, 3],
-      ["MAT-007", "Plywood 3/4 in", "Wood", "sheet", 75, 20, 1],
-      ["MAT-008", "Gravel 1 in", "Aggregates", "cubic meter", 18, 10, 3],
-      ["MAT-009", "Washed Sand", "Aggregates", "cubic meter", 22, 10, 3],
-      ["MAT-010", "Excavator Bucket Teeth", "Machinery Parts", "set", 12, 5, 1],
-      ["MAT-011", "Forklift Hydraulic Hose", "Machinery Parts", "piece", 3, 4, 2],
-      ["MAT-012", "Generator Fuel Filter", "Machinery Parts", "piece", 24, 10, 2],
+      ["MAT-001", "Kiln-dried Narra Board 1 in", "Hardwood", "board foot", 320, 100, 1],
+      ["MAT-002", "Plywood Marine 3/4 in", "Panel", "sheet", 240, 80, 3],
+      ["MAT-003", "Mahogany Veneer Sheet", "Panel", "sheet", 150, 50, 1],
+      ["MAT-004", "High-density Foam 4 in", "Upholstery", "sheet", 90, 30, 2],
+      ["MAT-005", "Linen Upholstery Fabric", "Upholstery", "meter", 480, 150, 2],
+      ["MAT-006", "Leatherette Upholstery", "Upholstery", "meter", 260, 100, 2],
+      ["MAT-007", "Stainless Steel Leg Set", "Hardware", "set", 120, 40, 1],
+      ["MAT-008", "Cabinet Hinge Soft-close", "Hardware", "piece", 640, 200, 3],
+      ["MAT-009", "Drawer Slide 18 in", "Hardware", "pair", 280, 90, 3],
+      ["MAT-010", "Furniture Wood Stain", "Finish", "liter", 64, 24, 1],
+      ["MAT-011", "Clear Polyurethane Varnish", "Finish", "liter", 18, 25, 1],
+      ["MAT-012", "Table Webbing Roll", "Upholstery", "roll", 36, 12, 2],
     ];
-    materials.forEach((m) => insertMaterial.run(...m));
+    for (const [code, desc, category, unit, qty, reorder, location] of materials) {
+      await tx`
+        insert into materials
+          (item_code, description, category, unit, quantity, reorder_level, location_id, status)
+        values (${code}, ${desc}, ${category}, ${unit}, ${qty}, ${reorder}, ${location}, 'active')
+      `;
+    }
 
-    const materialId = (code: string) =>
-      (
-        db.prepare("SELECT material_id FROM materials WHERE item_code = ?").get(code) as {
-          material_id: number;
-        }
-      ).material_id;
+    const materialId = async (code: string): Promise<number> => {
+      const [row] = await tx<[{ material_id: number }]>`
+        select material_id from materials where item_code = ${code}
+      `;
+      return row.material_id;
+    };
 
     // ------------------------------------------------------------ customers
-    const insertCustomer = db.prepare(
-      "INSERT INTO customers (customer_name, contact_details, customer_type) VALUES (?, ?, ?)",
-    );
     const customers: Array<[string, string, string]> = [
-      ["ABC Construction Corp.", "(034) 433-1120", "contractor"],
-      ["Metro Hardware Supply", "(034) 434-2211", "retailer"],
-      ["Sunrise Realty Developers", "(034) 435-8890", "developer"],
-      ["Prime Engineering Works", "(034) 436-1145", "engineering firm"],
-      ["Negros Infrastructure Office", "(034) 437-2200", "government"],
+      ["Casa Manila Interiors", "(034) 433-1120", "interior studio"],
+      ["Metro Living Furniture", "(034) 434-2211", "retailer"],
+      ["Sunrise Hotel Group", "(034) 435-8890", "hospitality"],
+      ["Prime Office Solutions", "(034) 436-1145", "corporate"],
+      ["Negros Hotel Supplies", "(034) 437-2200", "wholesaler"],
     ];
-    customers.forEach((c) => insertCustomer.run(...c));
+    for (const [name, contact, type] of customers) {
+      await tx`
+        insert into customers (customer_name, contact_details, customer_type)
+        values (${name}, ${contact}, ${type})
+      `;
+    }
 
     // ------------------------------------------------------------ suppliers
-    const insertSupplier = db.prepare(
-      "INSERT INTO suppliers (supplier_name, contact_details) VALUES (?, ?)",
-    );
     const suppliers: Array<[string, string]> = [
-      ["Visayas Cement Traders", "(034) 450-1188"],
-      ["Negros Steel Works", "(034) 451-2244"],
-      ["Metro Industrial Parts", "(034) 452-9931"],
+      ["Cebu Hardwood Traders", "(034) 450-1188"],
+      ["Negros Plywood & Veneer", "(034) 451-2244"],
+      ["Metro Upholstery Supply", "(034) 452-9931"],
     ];
-    suppliers.forEach((s) => insertSupplier.run(...s));
+    for (const [name, contact] of suppliers) {
+      await tx`
+        insert into suppliers (supplier_name, contact_details)
+        values (${name}, ${contact})
+      `;
+    }
 
     // --------------------------------------------------------------- orders
-    const insertOrder = db.prepare(
-      `INSERT INTO orders
-         (order_code, customer_id, order_date, requested_delivery_date, status, remarks, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    );
-    const insertOrderItem = db.prepare(
-      "INSERT INTO order_items (order_id, material_id, quantity, unit) VALUES (?, ?, ?, ?)",
-    );
     type OrderSeed = {
       code: string;
       customer: number;
@@ -319,7 +182,7 @@ function seedIfEmpty(db: InstanceType<typeof Database>) {
         ordered: -12,
         delivery: -5,
         status: "pending",
-        remarks: "Site B foundation materials",
+        remarks: "Dining set for the hotel lobby",
         items: [
           ["MAT-001", 120],
           ["MAT-002", 200],
@@ -331,7 +194,7 @@ function seedIfEmpty(db: InstanceType<typeof Database>) {
         ordered: -7,
         delivery: -2,
         status: "processing",
-        remarks: "Hardware replenishment",
+        remarks: "Retail replenishment for the branch store",
         items: [["MAT-004", 12]],
       },
       {
@@ -340,7 +203,7 @@ function seedIfEmpty(db: InstanceType<typeof Database>) {
         ordered: -3,
         delivery: 1,
         status: "ready",
-        remarks: "Showroom fit-out",
+        remarks: "Showroom display set for the new wing",
         items: [
           ["MAT-007", 25],
           ["MAT-003", 40],
@@ -352,7 +215,7 @@ function seedIfEmpty(db: InstanceType<typeof Database>) {
         ordered: -20,
         delivery: -10,
         status: "delivered",
-        remarks: "Completed delivery",
+        remarks: "Delivered and assembled on site",
         items: [["MAT-006", 500]],
       },
       {
@@ -361,7 +224,7 @@ function seedIfEmpty(db: InstanceType<typeof Database>) {
         ordered: -9,
         delivery: -3,
         status: "delivered",
-        remarks: "Government drainage project",
+        remarks: "Corporate office workstation run",
         items: [
           ["MAT-008", 6],
           ["MAT-009", 8],
@@ -373,327 +236,226 @@ function seedIfEmpty(db: InstanceType<typeof Database>) {
         ordered: -1,
         delivery: 3,
         status: "pending",
-        remarks: "Awaiting customer confirmation",
+        remarks: "Awaiting customer fabric confirmation",
         items: [["MAT-005", 30]],
       },
     ];
+    const salesId = await userId("sales");
     for (const o of orders) {
-      const result = insertOrder.run(
-        o.code,
-        o.customer,
-        isoDate(o.ordered),
-        isoDate(o.delivery),
-        o.status,
-        o.remarks,
-        userId("sales"),
-      );
+      const [orderRow] = await tx<[{ order_id: number }]>`
+        insert into orders
+          (order_code, customer_id, order_date, requested_delivery_date, status, remarks, created_by)
+        values (${o.code}, ${o.customer}, ${isoDate(o.ordered)}, ${isoDate(o.delivery)},
+                ${o.status}, ${o.remarks}, ${salesId})
+        returning order_id
+      `;
       for (const [code, qty] of o.items) {
-        const mat = db
-          .prepare("SELECT material_id, unit FROM materials WHERE item_code = ?")
-          .get(code) as { material_id: number; unit: string };
-        insertOrderItem.run(result.lastInsertRowid as number, mat.material_id, qty, mat.unit);
+        const [mat] = await tx<[{ material_id: number; unit: string }]>`
+          select material_id, unit from materials where item_code = ${code}
+        `;
+        await tx`
+          insert into order_items (order_id, material_id, quantity, unit)
+          values (${orderRow.order_id}, ${mat.material_id}, ${qty}, ${mat.unit})
+        `;
       }
     }
 
     // -------------------------------------------------------------- purchase
-    const insertRequest = db.prepare(
-      `INSERT INTO purchase_requests
-         (material_id, requested_quantity, reason, status, requested_by)
-       VALUES (?, ?, ?, ?, ?)`,
-    );
-    const req1 = insertRequest.run(
-      materialId("MAT-010"),
-      20,
-      "Bucket teeth below reorder level",
-      "approved",
-      userId("warehouse"),
-    ).lastInsertRowid as number;
-    const req2 = insertRequest.run(
-      materialId("MAT-011"),
-      15,
-      "Replacement part shortage",
-      "pending",
-      userId("warehouse"),
-    ).lastInsertRowid as number;
-    insertRequest.run(
-      materialId("MAT-009"),
-      30,
-      "Aggregate replenishment for pending orders",
-      "approved",
-      userId("warehouse"),
-    );
+    const warehouseId = await userId("warehouse");
+    const [req1] = await tx<[{ request_id: number }]>`
+      insert into purchase_requests
+        (material_id, requested_quantity, reason, status, requested_by)
+      values (${await materialId("MAT-010")}, 20, 'Narra board stock below reorder level',
+              'approved', ${warehouseId})
+      returning request_id
+    `;
+    const [req2] = await tx<[{ request_id: number }]>`
+      insert into purchase_requests
+        (material_id, requested_quantity, reason, status, requested_by)
+      values (${await materialId("MAT-011")}, 15, 'Varnish shortage for the finishing line',
+              'pending', ${warehouseId})
+      returning request_id
+    `;
+    await tx`
+      insert into purchase_requests
+        (material_id, requested_quantity, reason, status, requested_by)
+      values (${await materialId("MAT-009")}, 30, 'Upholstery fabric replenishment for pending orders',
+              'approved', ${warehouseId})
+    `;
 
-    const insertPo = db.prepare(
-      `INSERT INTO purchase_orders
-         (po_code, supplier_id, request_id, order_date, status, remarks)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    );
-    const po1 = insertPo.run(
-      "PO-2001",
-      3,
-      req1,
-      isoDate(-4),
-      "approved",
-      "Bucket teeth replacement order",
-    ).lastInsertRowid as number;
-    insertPo.run(
-      "PO-2002",
-      2,
-      req2,
-      isoDate(-1),
-      "draft",
-      "Awaiting supplier confirmation",
-    );
+    const [po1] = await tx<[{ po_id: number }]>`
+      insert into purchase_orders
+        (po_code, supplier_id, request_id, order_date, status, remarks)
+      values ('PO-2001', 3, ${req1.request_id}, ${isoDate(-4)}, 'approved',
+              'Narra board replenishment order')
+      returning po_id
+    `;
+    await tx`
+      insert into purchase_orders
+        (po_code, supplier_id, request_id, order_date, status, remarks)
+      values ('PO-2002', 2, ${req2.request_id}, ${isoDate(-1)}, 'draft',
+              'Awaiting fabric supplier confirmation')
+    `;
 
     // ------------------------------------------------------------- receiving
-    const insertReceiving = db.prepare(
-      `INSERT INTO receivings
-         (receiving_code, po_id, supplier_id, material_id, received_quantity, unit, location_id, received_date, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    const rec1 = insertReceiving.run(
-      "RCV-3001",
-      po1,
-      3,
-      materialId("MAT-010"),
-      20,
-      "set",
-      1,
-      isoDate(-2),
-      "received",
-    ).lastInsertRowid as number;
-    const rec2 = insertReceiving.run(
-      "RCV-3002",
-      null,
-      2,
-      materialId("MAT-002"),
-      150,
-      "length",
-      3,
-      isoDate(-1),
-      "received",
-    ).lastInsertRowid as number;
+    const [rec1] = await tx<[{ receiving_id: number }]>`
+      insert into receivings
+        (receiving_code, po_id, supplier_id, material_id, received_quantity, unit, location_id, received_date, status)
+      values ('RCV-3001', ${po1.po_id}, 3, ${await materialId("MAT-010")}, 20, 'liter', 1,
+              ${isoDate(-2)}, 'received')
+      returning receiving_id
+    `;
+    const [rec2] = await tx<[{ receiving_id: number }]>`
+      insert into receivings
+        (receiving_code, po_id, supplier_id, material_id, received_quantity, unit, location_id, received_date, status)
+      values ('RCV-3002', null, 2, ${await materialId("MAT-002")}, 150, 'sheet', 3,
+              ${isoDate(-1)}, 'received')
+      returning receiving_id
+    `;
 
     // ------------------------------------------------------------ inspections
-    const insertInspection = db.prepare(
-      `INSERT INTO inspections
-         (receiving_id, inspector_id, result, remarks, inspection_date)
-       VALUES (?, ?, ?, ?, ?)`,
-    );
-    insertInspection.run(
-      rec1,
-      userId("quality"),
-      "accepted",
-      "Quantity and dimensions match the purchase specification.",
-      isoDate(-2),
-    );
-    insertInspection.run(
-      rec2,
-      userId("quality"),
-      "for_review",
-      "Two bundles show surface rust; supplier was notified.",
-      isoDate(-1),
-    );
+    const qualityId = await userId("quality");
+    await tx`
+      insert into inspections (receiving_id, inspector_id, result, remarks, inspection_date)
+      values (${rec1.receiving_id}, ${qualityId}, 'accepted',
+              'Quantity and dimensions match the purchase specification.', ${isoDate(-2)})
+    `;
+    await tx`
+      insert into inspections (receiving_id, inspector_id, result, remarks, inspection_date)
+      values (${rec2.receiving_id}, ${qualityId}, 'for_review',
+              'Two veneer bundles show edge damage; supplier was notified.', ${isoDate(-1)})
+    `;
 
     // ------------------------------------------------------------- equipment
-    const insertEquipment = db.prepare(
-      `INSERT INTO equipment
-         (equipment_code, equipment_type, condition_status, availability_status, remarks)
-       VALUES (?, ?, ?, ?, ?)`,
-    );
     const equipment: Array<[string, string, string, string, string]> = [
-      ["EQ-001", "Excavator E-35", "good", "reserved", "Reserved by Metro Hardware"],
-      ["EQ-002", "Excavator E-50", "needs_repair", "under_maintenance", "Hydraulic leak reported"],
-      ["EQ-003", "Forklift F-25", "good", "reserved", "Reserved by ABC Construction"],
-      ["EQ-004", "Forklift F-30", "good", "available", "Cleared for rental"],
-      ["EQ-005", "Generator G-100", "good", "available", "Cleared for rental"],
-      ["EQ-006", "Compactor C-10", "inspection_pending", "awaiting_inspection", "Post-rental inspection pending"],
-      ["EQ-007", "Lifting Equipment LE-40", "good", "available", "Returned and cleared"],
-      ["EQ-008", "Generator G-200", "needs_repair", "under_maintenance", "Fuel system repair ongoing"],
+      ["EQ-001", "CNC Router R-35", "good", "reserved", "Reserved for the hotel casework run"],
+      ["EQ-002", "Panel Saw PS-50", "needs_repair", "under_maintenance", "Blade alignment reported"],
+      ["EQ-003", "Spray Booth SB-25", "good", "reserved", "Reserved by Casa Manila Interiors"],
+      ["EQ-004", "Edge Bander EB-30", "good", "available", "Cleared for production"],
+      ["EQ-005", "Upholstery Sewing Unit US-100", "good", "available", "Cleared for production"],
+      ["EQ-006", "Boring Machine BM-10", "inspection_pending", "awaiting_inspection", "Post-run inspection pending"],
+      ["EQ-007", "Assembly Station AS-40", "good", "available", "Returned and cleared"],
+      ["EQ-008", "Finishing Oven FO-200", "needs_repair", "under_maintenance", "Heating element replacement ongoing"],
     ];
-    equipment.forEach((e) => insertEquipment.run(...e));
-    const equipmentId = (code: string) =>
-      (
-        db.prepare("SELECT equipment_id FROM equipment WHERE equipment_code = ?").get(code) as {
-          equipment_id: number;
-        }
-      ).equipment_id;
+    for (const [code, type, condition, availability, remarks] of equipment) {
+      await tx`
+        insert into equipment
+          (equipment_code, equipment_type, condition_status, availability_status, remarks)
+        values (${code}, ${type}, ${condition}, ${availability}, ${remarks})
+      `;
+    }
+
+    const equipmentId = async (code: string): Promise<number> => {
+      const [row] = await tx<[{ equipment_id: number }]>`
+        select equipment_id from equipment where equipment_code = ${code}
+      `;
+      return row.equipment_id;
+    };
 
     // ------------------------------------------------------------- employees
-    const insertEmployee = db.prepare(
-      "INSERT INTO employees (employee_code, name, qualification, availability_status) VALUES (?, ?, ?, ?)",
-    );
     const employees: Array<[string, string, string, string]> = [
-      ["EMP-001", "Ramon Dela Cruz", "Heavy Equipment Operator", "available"],
-      ["EMP-002", "Joselito Santos", "Heavy Equipment Operator", "on_leave"],
-      ["EMP-003", "Maria Lopez", "Forklift Operator", "available"],
-      ["EMP-004", "Carlo Reyes", "Forklift Operator", "available"],
-      ["EMP-005", "Elena Villanueva", "Lifting Equipment Operator", "available"],
-      ["EMP-006", "Edgar Ramos", "Heavy Equipment Operator", "available"],
+      ["EMP-001", "Ramon Dela Cruz", "Furniture Machinist", "available"],
+      ["EMP-002", "Joselito Santos", "Furniture Machinist", "on_leave"],
+      ["EMP-003", "Maria Lopez", "Upholsterer", "available"],
+      ["EMP-004", "Carlo Reyes", "Upholsterer", "available"],
+      ["EMP-005", "Elena Villanueva", "Finishing Specialist", "available"],
+      ["EMP-006", "Edgar Ramos", "Furniture Machinist", "available"],
     ];
-    employees.forEach((e) => insertEmployee.run(...e));
-    const employeeId = (code: string) =>
-      (
-        db.prepare("SELECT employee_id FROM employees WHERE employee_code = ?").get(code) as {
-          employee_id: number;
-        }
-      ).employee_id;
+    for (const [code, name, qualification, status] of employees) {
+      await tx`
+        insert into employees (employee_code, name, qualification, availability_status)
+        values (${code}, ${name}, ${qualification}, ${status})
+      `;
+    }
+
+    const employeeId = async (code: string): Promise<number> => {
+      const [row] = await tx<[{ employee_id: number }]>`
+        select employee_id from employees where employee_code = ${code}
+      `;
+      return row.employee_id;
+    };
 
     // ------------------------------------------------------------ reservations
-    const insertReservation = db.prepare(
-      `INSERT INTO reservations
-         (reservation_code, customer_id, equipment_id, operator_id, start_date, end_date, status, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    insertReservation.run(
-      "RES-4001",
-      1,
-      equipmentId("EQ-003"),
-      employeeId("EMP-003"),
-      isoDate(5),
-      isoDate(7),
-      "confirmed",
-      userId("rental"),
-    );
-    insertReservation.run(
-      "RES-4002",
-      2,
-      equipmentId("EQ-001"),
-      employeeId("EMP-001"),
-      isoDate(2),
-      isoDate(4),
-      "confirmed",
-      userId("rental"),
-    );
-    insertReservation.run(
-      "RES-4003",
-      4,
-      equipmentId("EQ-005"),
-      null,
-      isoDate(9),
-      isoDate(11),
-      "rescheduled",
-      userId("rental"),
-    );
-    insertReservation.run(
-      "RES-4004",
-      5,
-      equipmentId("EQ-007"),
-      employeeId("EMP-005"),
-      isoDate(-10),
-      isoDate(-5),
-      "returned",
-      userId("rental"),
-    );
+    const rentalId = await userId("rental");
+    const reservations: Array<
+      [string, number, number, number | null, number, number, string]
+    > = [
+      ["RES-4001", 1, await equipmentId("EQ-003"), await employeeId("EMP-003"), 5, 7, "confirmed"],
+      ["RES-4002", 2, await equipmentId("EQ-001"), await employeeId("EMP-001"), 2, 4, "confirmed"],
+      ["RES-4003", 4, await equipmentId("EQ-005"), null, 9, 11, "rescheduled"],
+      ["RES-4004", 5, await equipmentId("EQ-007"), await employeeId("EMP-005"), -10, -5, "returned"],
+    ];
+    for (const [code, customer, equipmentIdValue, operator, start, end, status] of reservations) {
+      await tx`
+        insert into reservations
+          (reservation_code, customer_id, equipment_id, operator_id, start_date, end_date, status, created_by)
+        values (${code}, ${customer}, ${equipmentIdValue}, ${operator},
+                ${isoDate(start)}, ${isoDate(end)}, ${status}, ${rentalId})
+      `;
+    }
 
     // ------------------------------------------------------------- maintenance
-    const insertMaintenance = db.prepare(
-      `INSERT INTO maintenance (equipment_id, due_date, work_date, status, remarks)
-       VALUES (?, ?, ?, ?, ?)`,
-    );
-    insertMaintenance.run(
-      equipmentId("EQ-002"),
-      isoDate(-6),
-      null,
-      "overdue",
-      "Hydraulic hose replacement awaiting parts",
-    );
-    insertMaintenance.run(
-      equipmentId("EQ-008"),
-      isoDate(-2),
-      null,
-      "overdue",
-      "Fuel system diagnostics and repair",
-    );
-    insertMaintenance.run(
-      equipmentId("EQ-006"),
-      isoDate(3),
-      null,
-      "scheduled",
-      "Post-rental condition inspection",
-    );
-    insertMaintenance.run(
-      equipmentId("EQ-005"),
-      isoDate(10),
-      null,
-      "scheduled",
-      "Preventive maintenance — 250 hour service",
-    );
-    insertMaintenance.run(
-      equipmentId("EQ-007"),
-      isoDate(-14),
-      isoDate(-13),
-      "completed",
-      "Routine inspection completed",
-    );
+    const maintenance: Array<[number, number, number | null, string, string]> = [
+      [await equipmentId("EQ-002"), -6, null, "overdue", "Blade alignment repair awaiting parts"],
+      [await equipmentId("EQ-008"), -2, null, "overdue", "Heating element diagnostics and repair"],
+      [await equipmentId("EQ-006"), 3, null, "scheduled", "Post-production condition inspection"],
+      [await equipmentId("EQ-005"), 10, null, "scheduled", "Preventive maintenance — 250 hour service"],
+      [await equipmentId("EQ-007"), -14, -13, "completed", "Routine inspection completed"],
+    ];
+    for (const [equipmentIdValue, due, work, status, remarks] of maintenance) {
+      await tx`
+        insert into maintenance (equipment_id, due_date, work_date, status, remarks)
+        values (${equipmentIdValue}, ${isoDate(due)},
+                ${work === null ? null : isoDate(work)}, ${status}, ${remarks})
+      `;
+    }
 
     // ------------------------------------------------------------- complaints
-    const insertComplaint = db.prepare(
-      `INSERT INTO complaints (customer_id, order_id, complaint_type, details, status)
-       VALUES (?, ?, ?, ?, ?)`,
-    );
-    const complaint1 = insertComplaint.run(
-      1,
-      1,
-      "Delivery delay",
-      "Materials arrived after the agreed delivery date.",
-      "open",
-    ).lastInsertRowid as number;
-    const complaint2 = insertComplaint.run(
-      2,
-      2,
-      "Material quality",
-      "Wire rolls show inconsistent packaging; customer requests replacement.",
-      "investigating",
-    ).lastInsertRowid as number;
-    const complaint3 = insertComplaint.run(
-      4,
-      4,
-      "Delivery concern",
-      "Short delivery on hollow blocks; receiving record needs verification.",
-      "resolved",
-    ).lastInsertRowid as number;
+    const [complaint1] = await tx<[{ complaint_id: number }]>`
+      insert into complaints (customer_id, order_id, complaint_type, details, status)
+      values (1, 1, 'Delivery delay', 'Furniture arrived after the agreed delivery date.', 'open')
+      returning complaint_id
+    `;
+    const [complaint2] = await tx<[{ complaint_id: number }]>`
+      insert into complaints (customer_id, order_id, complaint_type, details, status)
+      values (2, 2, 'Product quality',
+              'Linen upholstery shows uneven dye lots; customer requests replacement.', 'investigating')
+      returning complaint_id
+    `;
+    const [complaint3] = await tx<[{ complaint_id: number }]>`
+      insert into complaints (customer_id, order_id, complaint_type, details, status)
+      values (4, 4, 'Delivery concern',
+              'Short delivery on dining chairs; receiving record needs verification.', 'resolved')
+      returning complaint_id
+    `;
 
-    const insertReplacement = db.prepare(
-      `INSERT INTO replacement_requests (complaint_id, order_id, reason, status)
-       VALUES (?, ?, ?, ?)`,
-    );
-    insertReplacement.run(
-      complaint2,
-      2,
-      "Damaged packaging on several wire rolls",
-      "pending_verification",
-    );
-    insertReplacement.run(
-      complaint1,
-      1,
-      "Delivery delay caused site work stoppage",
-      "pending_verification",
-    );
-    insertReplacement.run(
-      complaint3,
-      4,
-      "Missing 40 hollow blocks from the delivery",
-      "verified",
-    );
+    await tx`
+      insert into replacement_requests (complaint_id, order_id, reason, status)
+      values (${complaint2.complaint_id}, 2, 'Damaged packaging on several fabric rolls', 'pending_verification')
+    `;
+    await tx`
+      insert into replacement_requests (complaint_id, order_id, reason, status)
+      values (${complaint1.complaint_id}, 1, 'Delivery delay delayed the hotel opening', 'pending_verification')
+    `;
+    await tx`
+      insert into replacement_requests (complaint_id, order_id, reason, status)
+      values (${complaint3.complaint_id}, 4, 'Missing four dining chairs from the delivery', 'verified')
+    `;
   });
-
-  seed();
 }
 
-export function getDb(): InstanceType<typeof Database> {
-  if (globalForDb.__buildcoreDb) return globalForDb.__buildcoreDb;
-
-  const dbPath =
-    process.env.BUILDCORE_DB_PATH ??
-    path.join(process.cwd(), "data", "buildcore.db");
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-
-  const db = new Database(dbPath);
-  db.pragma("journal_mode = WAL");
-  db.pragma("foreign_keys = ON");
-  migrate(db);
-  seedIfEmpty(db);
-  globalForDb.__buildcoreDb = db;
-  return db;
+/**
+ * Called by layouts and actions that need to be sure the demo rows exist.
+ * Safe to call repeatedly; the insert only happens on an empty database.
+ */
+let seeded: Promise<void> | null = null;
+export function ensureSeeded(): Promise<void> {
+  if (!seeded) {
+    const sql = getDb();
+    seeded = seedIfEmpty(sql).catch((error) => {
+      seeded = null;
+      throw error;
+    });
+  }
+  return seeded;
 }

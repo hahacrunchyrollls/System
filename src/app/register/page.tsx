@@ -14,7 +14,7 @@ export default async function RegisterPage() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Set up your access to the BuildCore system."
+      subtitle="Set up your access to the CoreSync system."
     >
       <RegisterForm />
       <p className="mt-4 text-center text-sm text-stone-500">

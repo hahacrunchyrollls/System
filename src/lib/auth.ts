@@ -10,7 +10,7 @@ const SESSION_COOKIE = "bc_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8; // 8 hours
 
 function sessionSecret(): string {
-  return process.env.SESSION_SECRET ?? "buildcore-bimems-development-secret";
+  return process.env.SESSION_SECRET ?? "coresync-development-secret";
 }
 
 function sign(value: string): string {
@@ -76,27 +76,26 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!userId) return null;
 
   const db = getDb();
-  const user = db
-    .prepare(
-      `SELECT user_id, full_name, username, role, status
-       FROM users WHERE user_id = ? AND status = 'active'`,
-    )
-    .get(userId) as SessionUser | undefined;
+  const [user] = await db<[SessionUser?]>`
+    select user_id, full_name, username, role, status
+    from users
+    where user_id = ${userId} and status = 'active'
+  `;
 
   return user ?? null;
 }
 
 /** Validate credentials and return the user on success. */
-export function authenticate(username: string, password: string): SessionUser | null {
+export async function authenticate(
+  username: string,
+  password: string,
+): Promise<SessionUser | null> {
   const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT user_id, full_name, username, password_hash, role, status
-       FROM users WHERE username = ?`,
-    )
-    .get(username.trim()) as
-    | (SessionUser & { password_hash: string })
-    | undefined;
+  const [row] = await db<[(SessionUser & { password_hash: string })?]>`
+    select user_id, full_name, username, password_hash, role, status
+    from users
+    where lower(username) = lower(${username.trim()})
+  `;
 
   if (!row || row.status !== "active") return null;
   if (!verifyPassword(password, row.password_hash)) return null;

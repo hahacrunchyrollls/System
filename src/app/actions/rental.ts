@@ -40,27 +40,26 @@ export async function createReservationAction(
     errors.endDate = "The end date cannot be earlier than the start date.";
   }
   if (operatorId !== null && (!Number.isInteger(operatorId) || operatorId < 1)) {
-    errors.operatorId = "Select a valid operator or leave the field blank.";
+    errors.operatorId = "Select a valid workshop operator or leave the field blank.";
   }
   if (Object.keys(errors).length > 0) {
     return { ok: false, message: "Please correct the highlighted fields.", errors };
   }
 
   const db = getDb();
-  const customer = db
-    .prepare("SELECT customer_id FROM customers WHERE customer_id = ?")
-    .get(customerId.value);
+  const [customer] = await db<[{ customer_id: number }?]>`
+    select customer_id from customers where customer_id = ${customerId.value}
+  `;
   if (!customer) {
     return { ok: false, message: "Select a valid customer.", errors: { customerId: "Invalid customer." } };
   }
 
-  const equipment = db
-    .prepare(
-      "SELECT equipment_id, equipment_code, availability_status FROM equipment WHERE equipment_id = ?",
-    )
-    .get(equipmentId.value) as
-    | { equipment_id: number; equipment_code: string; availability_status: string }
-    | undefined;
+  const [equipment] = await db<
+    [{ equipment_id: number; equipment_code: string; availability_status: string }?]
+  >`
+    select equipment_id, equipment_code, availability_status
+    from equipment where equipment_id = ${equipmentId.value}
+  `;
   if (!equipment) {
     return { ok: false, message: "Select a valid equipment unit.", errors: { equipmentId: "Invalid equipment." } };
   }
@@ -79,17 +78,13 @@ export async function createReservationAction(
     };
   }
 
-  const overlap = db
-    .prepare(
-      `SELECT reservation_code FROM reservations
-       WHERE equipment_id = ?
-         AND status IN ('confirmed','rented')
-         AND start_date <= ? AND end_date >= ?
-       LIMIT 1`,
-    )
-    .get(equipmentId.value, endDate.value, startDate.value) as
-    | { reservation_code: string }
-    | undefined;
+  const [overlap] = await db<[{ reservation_code: string }?]>`
+    select reservation_code from reservations
+    where equipment_id = ${equipmentId.value}
+      and status in ('confirmed', 'rented')
+      and start_date <= ${endDate.value} and end_date >= ${startDate.value}
+    limit 1
+  `;
   if (overlap) {
     return {
       ok: false,
@@ -99,64 +94,56 @@ export async function createReservationAction(
   }
 
   if (operatorId !== null) {
-    const operator = db
-      .prepare(
-        "SELECT employee_id, name, qualification, availability_status FROM employees WHERE employee_id = ?",
-      )
-      .get(operatorId) as
-      | {
+    const [operator] = await db<
+      [
+        {
           employee_id: number;
           name: string;
           qualification: string;
           availability_status: string;
-        }
-      | undefined;
+        }?,
+      ]
+    >`
+      select employee_id, name, qualification, availability_status
+      from employees where employee_id = ${operatorId}
+    `;
     if (!operator) {
-      return { ok: false, message: "Select a valid operator.", errors: { operatorId: "Invalid operator." } };
+      return { ok: false, message: "Select a valid workshop operator.", errors: { operatorId: "Invalid workshop operator." } };
     }
     if (operator.availability_status !== "available") {
       return {
         ok: false,
         message: `${operator.name} is not available for assignment (status: ${operator.availability_status.replaceAll("_", " ")}).`,
-        errors: { operatorId: "The selected operator is not available." },
+        errors: { operatorId: "The selected workshop operator is not available." },
       };
     }
-    if (!/operator/i.test(operator.qualification)) {
+    // A reservation needs someone certified to run production equipment.
+    if (!/machinist|operator|finishing|specialist|upholster/i.test(operator.qualification)) {
       return {
         ok: false,
-        message: `${operator.name} does not hold an operator qualification.`,
-        errors: { operatorId: "Select a qualified operator." },
+        message: `${operator.name} does not hold a workshop qualification.`,
+        errors: { operatorId: "Select a qualified workshop operator." },
       };
     }
   }
 
-  const nextId = (
-    db.prepare("SELECT COALESCE(MAX(reservation_id), 0) + 1 AS next FROM reservations").get() as {
-      next: number;
-    }
-  ).next;
-  const reservationCode = `RES-${4000 + nextId}`;
+  const [{ next }] = await db<[{ next: number }]>`
+    select coalesce(max(reservation_id), 0) + 1 as next from reservations
+  `;
+  const reservationCode = `RES-${4000 + next}`;
 
-  const save = db.transaction(() => {
-    db.prepare(
-      `INSERT INTO reservations
-         (reservation_code, customer_id, equipment_id, operator_id, start_date, end_date, status, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?)`,
-    ).run(
-      reservationCode,
-      customerId.value,
-      equipmentId.value,
-      operatorId,
-      startDate.value,
-      endDate.value,
-      user.user_id,
-    );
-    db.prepare(
-      "UPDATE equipment SET availability_status = 'reserved' WHERE equipment_id = ?",
-    ).run(equipmentId.value);
+  await db.begin(async (tx) => {
+    await tx`
+      insert into reservations
+        (reservation_code, customer_id, equipment_id, operator_id, start_date, end_date, status, created_by)
+      values (${reservationCode}, ${customerId.value}, ${equipmentId.value}, ${operatorId},
+              ${startDate.value}, ${endDate.value}, 'confirmed', ${user.user_id})
+    `;
+    await tx`
+      update equipment set availability_status = 'reserved'
+      where equipment_id = ${equipmentId.value}
+    `;
   });
-
-  save();
   revalidatePath("/rental");
   revalidatePath("/maintenance");
   revalidatePath("/dashboard");
@@ -178,19 +165,19 @@ export async function markReturnedAction(
   if (reservationId.error) return { ok: false, message: reservationId.error };
 
   const db = getDb();
-  const reservation = db
-    .prepare(
-      `SELECT reservation_id, reservation_code, equipment_id, status
-       FROM reservations WHERE reservation_id = ?`,
-    )
-    .get(reservationId.value) as
-    | {
+  const [reservation] = await db<
+    [
+      {
         reservation_id: number;
         reservation_code: string;
         equipment_id: number;
         status: string;
-      }
-    | undefined;
+      }?,
+    ]
+  >`
+    select reservation_id, reservation_code, equipment_id, status
+    from reservations where reservation_id = ${reservationId.value}
+  `;
   if (!reservation) {
     return { ok: false, message: "That reservation no longer exists." };
   }
@@ -198,14 +185,16 @@ export async function markReturnedAction(
     return { ok: false, message: "That reservation was already marked as returned." };
   }
 
-  db.transaction(() => {
-    db.prepare(
-      "UPDATE reservations SET status = 'returned' WHERE reservation_id = ?",
-    ).run(reservationId.value);
-    db.prepare(
-      "UPDATE equipment SET availability_status = 'available' WHERE equipment_id = ?",
-    ).run(reservation.equipment_id);
-  })();
+  await db.begin(async (tx) => {
+    await tx`
+      update reservations set status = 'returned'
+      where reservation_id = ${reservationId.value}
+    `;
+    await tx`
+      update equipment set availability_status = 'available'
+      where equipment_id = ${reservation.equipment_id}
+    `;
+  });
 
   revalidatePath("/rental");
   revalidatePath("/maintenance");
@@ -228,19 +217,19 @@ export async function rescheduleReservationAction(
   if (reservationId.error) return { ok: false, message: reservationId.error };
 
   const db = getDb();
-  const reservation = db
-    .prepare(
-      `SELECT reservation_id, reservation_code, equipment_id, status
-       FROM reservations WHERE reservation_id = ?`,
-    )
-    .get(reservationId.value) as
-    | {
+  const [reservation] = await db<
+    [
+      {
         reservation_id: number;
         reservation_code: string;
         equipment_id: number;
         status: string;
-      }
-    | undefined;
+      }?,
+    ]
+  >`
+    select reservation_id, reservation_code, equipment_id, status
+    from reservations where reservation_id = ${reservationId.value}
+  `;
   if (!reservation) {
     return { ok: false, message: "That reservation no longer exists." };
   }
@@ -248,14 +237,17 @@ export async function rescheduleReservationAction(
     return { ok: false, message: "Returned reservations cannot be rescheduled." };
   }
 
-  db.transaction(() => {
-    db.prepare(
-      "UPDATE reservations SET status = 'rescheduled' WHERE reservation_id = ?",
-    ).run(reservationId.value);
-    db.prepare(
-      "UPDATE equipment SET availability_status = 'available' WHERE equipment_id = ? AND availability_status = 'reserved'",
-    ).run(reservation.equipment_id);
-  })();
+  await db.begin(async (tx) => {
+    await tx`
+      update reservations set status = 'rescheduled'
+      where reservation_id = ${reservationId.value}
+    `;
+    await tx`
+      update equipment set availability_status = 'available'
+      where equipment_id = ${reservation.equipment_id}
+        and availability_status = 'reserved'
+    `;
+  });
 
   revalidatePath("/rental");
   revalidatePath("/maintenance");

@@ -19,7 +19,7 @@ export const ROLES: { value: Role; label: string; description: string }[] = [
   {
     value: "sales",
     label: "Sales User",
-    description: "Customer orders, availability checks and delivery status",
+    description: "Customer furniture orders, availability checks and delivery status",
   },
   {
     value: "warehouse",
@@ -34,22 +34,22 @@ export const ROLES: { value: Role; label: string; description: string }[] = [
   {
     value: "quality",
     label: "Quality Inspector",
-    description: "Incoming material inspection and nonconformance records",
+    description: "Incoming material and component inspection and nonconformance records",
   },
   {
     value: "rental",
     label: "Rental Coordinator",
-    description: "Equipment reservations and rental availability",
+    description: "Production equipment reservations and availability",
   },
   {
     value: "maintenance",
     label: "Maintenance User",
-    description: "Preventive maintenance and equipment condition status",
+    description: "Preventive maintenance and production equipment condition status",
   },
   {
     value: "hr",
     label: "HR User",
-    description: "Employee profiles, qualifications and availability",
+    description: "Employee profiles, workshop qualifications and availability",
   },
   {
     value: "customer_service",

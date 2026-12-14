@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# BIMEMS — one-shot installer for Debian 13 (trixie)
+# CoreSync — one-shot installer for Debian 13 (trixie)
 #
 # Installs Node.js, nginx, a systemd service and a Let's Encrypt certificate
-# for the BuildCore BIMEMS Next.js application.
+# for the CoreSync Next.js application.
 #
 # Safe to re-run: updates download the branch again and replace the code,
 # while the SQLite database and the session secret are preserved.
@@ -19,13 +19,12 @@ trap 'rc=$?; printf "\n[install] FAILED (exit %s) at line %s\n" "$rc" "$LINENO" 
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-APP_USER="bimems"
-SERVICE_NAME="bimems"
-APP_DIR="/opt/bimems"
-STAGING_DIR="/opt/bimems-src"
-BACKUP_DIR="/opt/bimems-previous"
-DB_DIR="/var/lib/bimems"
-ENV_FILE="/etc/bimems.env"
+APP_USER="coresync"
+SERVICE_NAME="coresync"
+APP_DIR="/opt/coresync"
+STAGING_DIR="/opt/coresync-src"
+BACKUP_DIR="/opt/coresync-previous"
+ENV_FILE="/etc/coresync.env"
 APP_PORT="3000"
 NODE_MAJOR="24"
 
@@ -33,12 +32,13 @@ DEFAULT_REPO="hahacrunchyrollls/System"
 DEFAULT_BRANCH="main"
 REPO="$DEFAULT_REPO"
 BRANCH="$DEFAULT_BRANCH"
+SUPABASE_DB_URL="${SUPABASE_DB_URL:-}"
 TOKEN="${GITHUB_TOKEN:-}"
 SOURCE=""
 FORCE_DOWNLOAD=0
 IS_EXISTING=0
 STATE_LOADED=0
-STATE_FILE="/etc/bimems-install.conf"
+STATE_FILE="/etc/coresync-install.conf"
 
 DOMAIN=""
 EMAIL=""
@@ -77,10 +77,11 @@ Source selection:
 
 Where things go:
 
-  --user NAME           Service account (default: bimems)
-  --app-dir PATH        Application directory (default: /opt/bimems)
-  --db-dir PATH         Database directory (default: /var/lib/bimems)
+  --user NAME           Service account (default: coresync)
+  --app-dir PATH        Application directory (default: /opt/coresync)
   --port PORT           Internal port for next start (default: 3000)
+  --supabase-db-url URL Postgres connection string from Supabase; asked for
+                        on a fresh install and reused on every update
 
 Web server:
 
@@ -111,7 +112,7 @@ parse_args() {
       --token)      TOKEN="${2:?--token needs a value}"; shift 2 ;;
       --user)       APP_USER="${2:?--user needs a name}"; shift 2 ;;
       --app-dir)    APP_DIR="${2:?--app-dir needs a path}"; shift 2 ;;
-      --db-dir)     DB_DIR="${2:?--db-dir needs a path}"; shift 2 ;;
+      --supabase-db-url) SUPABASE_DB_URL="${2:?--supabase-db-url needs a value}"; shift 2 ;;
       --port)       APP_PORT="${2:?--port needs a number}"; shift 2 ;;
       --domain)     DOMAIN="${2:?--domain needs a hostname}"; shift 2 ;;
       --email)      EMAIL="${2:?--email needs an address}"; shift 2 ;;
@@ -177,8 +178,8 @@ load_state() {
   if [[ -n "${STATE_APP_DIR:-}" ]]; then
     APP_DIR="$STATE_APP_DIR"
   fi
-  if [[ -n "${STATE_DB_DIR:-}" ]]; then
-    DB_DIR="$STATE_DB_DIR"
+  if [[ -n "${STATE_DB_URL:-}" && -z "$SUPABASE_DB_URL" ]]; then
+    SUPABASE_DB_URL="$STATE_DB_URL"
   fi
   if [[ -n "${STATE_USER:-}" ]]; then
     APP_USER="$STATE_USER"
@@ -213,9 +214,10 @@ recover_settings_from_server() {
 
   DOMAIN="$found"
   info "recovered the domain from the existing install: ${DOMAIN}"
-  if [[ -f "$ENV_FILE" ]]; then
-    if grep -q '^BUILDCORE_DB_PATH=' "$ENV_FILE" 2>/dev/null; then
-      info "database path kept from ${ENV_FILE}"
+  if [[ -z "$SUPABASE_DB_URL" && -f "$ENV_FILE" ]]; then
+    SUPABASE_DB_URL="$(grep -m1 '^SUPABASE_DB_URL=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)"
+    if [[ -n "$SUPABASE_DB_URL" ]]; then
+      info "recovered the database connection from ${ENV_FILE}"
     fi
   fi
   if [[ -d "/etc/letsencrypt/live/${DOMAIN}" ]]; then
@@ -233,7 +235,7 @@ STATE_EMAIL='${EMAIL}'
 STATE_PORT='${APP_PORT}'
 STATE_BRANCH='${BRANCH}'
 STATE_APP_DIR='${APP_DIR}'
-STATE_DB_DIR='${DB_DIR}'
+STATE_DB_URL='${SUPABASE_DB_URL}'
 STATE_USER='${APP_USER}'
 STATE_TLS='${DO_TLS}'
 STATE_NGINX='${DO_NGINX}'
@@ -243,6 +245,13 @@ EOF
 }
 
 resolve_answers() {
+  # The connection string is needed on every run, but a fresh install is the
+  # only time it must be typed in; updates find it in the env file or state.
+  if [[ -z "$SUPABASE_DB_URL" && $ASSUME_YES -eq 0 && -t 0 ]]; then
+    printf '\nSupabase connection string (Project Settings -> Database -> Connection string): '
+    read -r SUPABASE_DB_URL || true
+  fi
+
   # An update reuses the saved answers, so it never interrupts to ask again.
   # Only a fresh install, or an explicit --domain, reaches these prompts.
   if [[ -z "$DOMAIN" && $DO_NGINX -eq 1 && $IS_EXISTING -eq 0 ]]; then
@@ -349,13 +358,13 @@ download_from_github() {
   rm -rf "$STAGING_DIR"
   mkdir -p "$STAGING_DIR"
 
-  if ! curl -fsSL -H "User-Agent: bimems-installer" "${auth[@]}" \
-        "$url" -o /tmp/bimems-src.tar.gz; then
+  if ! curl -fsSL -H "User-Agent: coresync-installer" "${auth[@]}" \
+        "$url" -o /tmp/coresync-src.tar.gz; then
     die "download failed. For a private repo pass --token; or upload the folder and use --source PATH"
   fi
 
-  tar -xzf /tmp/bimems-src.tar.gz -C "$STAGING_DIR" --strip-components=1
-  rm -f /tmp/bimems-src.tar.gz
+  tar -xzf /tmp/coresync-src.tar.gz -C "$STAGING_DIR" --strip-components=1
+  rm -f /tmp/coresync-src.tar.gz
 }
 
 # Local copy used when the source is a folder rather than GitHub.
@@ -375,7 +384,7 @@ fetch_local_source() {
 
   replace_app_tree "$stage"
   [[ -f "$APP_DIR/package.json" ]] || die "${APP_DIR}/package.json is missing after copy"
-  [[ -f "$APP_DIR/src/lib/db.ts" ]] || die "${APP_DIR} does not look like the BIMEMS project"
+  [[ -f "$APP_DIR/src/lib/db.ts" ]] || die "${APP_DIR} does not look like the CoreSync project"
 }
 
 # Keep the previous code (without node_modules/.next/data) so a failed update
@@ -430,9 +439,8 @@ ensure_user() {
             --shell /usr/sbin/nologin "$APP_USER"
   fi
 
-  mkdir -p "$DB_DIR"
-  chown -R "${APP_USER}:${APP_USER}" "$DB_DIR"
-  chmod 750 "$DB_DIR"
+  # The database lives in Supabase, so there is no local data directory to
+  # create; the connection string is enough.
 }
 
 # ---------------------------------------------------------------------------
@@ -458,33 +466,38 @@ build_app() {
   log "Building the application"
   cd "$APP_DIR"
   export NODE_ENV=production
-  export BUILDCORE_DB_PATH="${DB_DIR}/buildcore.db"
   export HOME="${HOME:-/root}"
 
   npm run build
 
   # next start writes to .next/cache at runtime; the service user owns it.
   chown -R "${APP_USER}:${APP_USER}" "$APP_DIR"
-  chown -R "${APP_USER}:${APP_USER}" "$DB_DIR"
 }
 
 # ---------------------------------------------------------------------------
 # configuration files
 # ---------------------------------------------------------------------------
 write_env_file() {
-  local existing_secret="" secret=""
+  local existing_secret="" secret="" existing_db=""
 
   if [[ -f "$ENV_FILE" ]]; then
     existing_secret="$(grep -m1 '^SESSION_SECRET=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)"
+    existing_db="$(grep -m1 '^SUPABASE_DB_URL=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)"
   fi
   secret="${existing_secret:-$(openssl rand -hex 32)}"
 
+  # The connection string is captured from the flag, the environment, or the
+  # previous env file, in that order. A fresh install must end up with one.
+  SUPABASE_DB_URL="${SUPABASE_DB_URL:-${existing_db}}"
+  [[ -n "$SUPABASE_DB_URL" ]]     || die "no Supabase database URL. Pass --supabase-db-url \"postgresql://...\" (Project Settings -> Database -> Connection string)."
+
   log "Writing ${ENV_FILE}"
   ( umask 077; cat > "$ENV_FILE" <<EOF
-# Managed by install.sh — re-running the installer keeps SESSION_SECRET.
+# Managed by install.sh — re-running the installer keeps SESSION_SECRET
+# and the Supabase connection string.
 NODE_ENV=production
 SESSION_SECRET=${secret}
-BUILDCORE_DB_PATH=${DB_DIR}/buildcore.db
+SUPABASE_DB_URL=${SUPABASE_DB_URL}
 EOF
   )
   chmod 600 "$ENV_FILE"
@@ -503,7 +516,7 @@ write_service() {
   log "Writing /etc/systemd/system/${SERVICE_NAME}.service"
   cat > "/etc/systemd/system/${SERVICE_NAME}.service" <<EOF
 [Unit]
-Description=BIMEMS — BuildCore materials and equipment management
+Description=CoreSync — furniture manufacturing and retail operations
 After=network-online.target
 Wants=network-online.target
 
@@ -520,7 +533,6 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
-ReadWritePaths=${DB_DIR}
 
 [Install]
 WantedBy=multi-user.target
@@ -645,7 +657,7 @@ summary() {
 
   URL           ${url}
   Code          ${APP_DIR}
-  Database      ${DB_DIR}/buildcore.db
+  Database      Supabase (SUPABASE_DB_URL in ${ENV_FILE})
   Environment   ${ENV_FILE}
   Service       systemctl status ${SERVICE_NAME}
   Logs          journalctl -u ${SERVICE_NAME} -f
@@ -653,8 +665,8 @@ summary() {
   Sign in as admin / Admin@123 (change it from User Accounts).
 
   To update: just re-run this script. It downloads ${REPO}@${BRANCH} again,
-  replaces the code in ${APP_DIR} and rebuilds; the database at
-  ${DB_DIR}/buildcore.db and SESSION_SECRET are kept.
+  replaces the code in ${APP_DIR} and rebuilds. The Supabase database and
+  SESSION_SECRET are kept.
 EOF
 }
 
@@ -692,7 +704,7 @@ main() {
 
   if [[ $IS_EXISTING -eq 1 ]]; then
     log "Updating the existing installation in ${APP_DIR}"
-    info "the database in ${DB_DIR} and SESSION_SECRET are kept"
+    info "the Supabase database and SESSION_SECRET are kept"
     # An update never silently switches source: without --source the branch
     # is downloaded again, so re-running really installs the latest code.
     if [[ -n "$SOURCE" ]]; then
