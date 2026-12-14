@@ -14,6 +14,7 @@ import { useResultFeedback, useSuccessFeedback } from "@/components/useActionFee
 import {
   EMPTY_FORM_STATE,
   type FormState,
+  type OrderLine,
   type OrderRow,
 } from "@/lib/types";
 import {
@@ -70,11 +71,13 @@ const ORDER_STATUSES = [
 
 export function OrdersManager({
   orders,
+  lines,
   customers,
   materials,
   editable,
 }: {
   orders: OrderRow[];
+  lines: OrderLine[];
   customers: Customer[];
   materials: MaterialOption[];
   editable: boolean;
@@ -85,6 +88,11 @@ export function OrdersManager({
     null,
   );
   const [open, setOpen] = useState(false);
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const detail = orders.find((order) => order.order_id === detailId) ?? null;
+  const detailLines = detail
+    ? lines.filter((line) => line.order_id === detail.order_id)
+    : [];
 
   useEffect(() => {
     if (!notice) return;
@@ -195,9 +203,14 @@ export function OrdersManager({
                   return (
                     <tr key={order.order_id} className="hover:bg-stone-50/60">
                       <td className="td">
-                        <p className="font-mono text-xs font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setDetailId(order.order_id)}
+                          className="font-mono text-xs font-semibold text-brand-700 hover:underline"
+                          title="View order details"
+                        >
                           {order.order_code}
-                        </p>
+                        </button>
                         <p className="max-w-[200px] truncate text-[11px] text-stone-400">
                           <span className="capitalize">{order.channel}</span>
                           {order.remarks ? ` · ${order.remarks}` : ""}
@@ -300,7 +313,180 @@ export function OrdersManager({
             document.body,
           )
         : null}
+
+      {detail ? (
+        <OrderDetailCard
+          order={detail}
+          lines={detailLines}
+          onClose={() => setDetailId(null)}
+        />
+      ) : null}
     </>
+  );
+}
+
+function OrderDetailCard({
+  order,
+  lines,
+  onClose,
+}: {
+  order: OrderRow;
+  lines: OrderLine[];
+  onClose: () => void;
+}) {
+  const money = new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const totalQty = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const totalAmount = lines.reduce(
+    (sum, line) => sum + line.quantity * line.unit_price,
+    0,
+  );
+  const late =
+    isPastDate(order.requested_delivery_date) &&
+    order.status !== "delivered" &&
+    order.status !== "cancelled";
+
+  const variantOf = (line: OrderLine) =>
+    [line.design, line.color, line.size, line.finish].filter(Boolean).join(" · ");
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm">
+      <div className="animate-pop mt-8 w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="font-mono text-sm font-bold text-stone-900">
+                {order.order_code}
+              </h2>
+              <Badge tone={statusTone(order.status)}>
+                {statusLabel(order.status)}
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs text-stone-500">
+              {order.customer_name}
+              {order.customer_type ? ` · ${order.customer_type}` : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close order details"
+            className="btn btn-ghost btn-xs"
+          >
+            <Icon name="close" className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid gap-3 px-5 py-4 sm:grid-cols-2">
+          <div className="rounded-lg bg-stone-50 px-3 py-2">
+            <p className="text-[10px] font-bold tracking-wider text-stone-500 uppercase">
+              Channel
+            </p>
+            <p className="mt-0.5 text-sm font-medium text-stone-800 capitalize">
+              {order.channel}
+            </p>
+          </div>
+          <div className="rounded-lg bg-stone-50 px-3 py-2">
+            <p className="text-[10px] font-bold tracking-wider text-stone-500 uppercase">
+              Recorded by
+            </p>
+            <p className="mt-0.5 text-sm font-medium text-stone-800">
+              {order.created_by_name ?? "—"}
+            </p>
+          </div>
+          <div className="rounded-lg bg-stone-50 px-3 py-2">
+            <p className="text-[10px] font-bold tracking-wider text-stone-500 uppercase">
+              Ordered
+            </p>
+            <p className="mt-0.5 text-sm font-medium text-stone-800">
+              {formatDate(order.order_date)}
+            </p>
+          </div>
+          <div className="rounded-lg bg-stone-50 px-3 py-2">
+            <p className="text-[10px] font-bold tracking-wider text-stone-500 uppercase">
+              Requested delivery
+            </p>
+            <p
+              className={`mt-0.5 text-sm font-medium ${
+                late ? "text-red-600" : "text-stone-800"
+              }`}
+            >
+              {formatDate(order.requested_delivery_date)}
+              {late ? " · overdue" : ""}
+            </p>
+          </div>
+        </div>
+
+        {order.remarks ? (
+          <p className="px-5 pb-3 text-xs text-stone-500">
+            <span className="font-semibold text-stone-600">Remarks: </span>
+            {order.remarks}
+          </p>
+        ) : null}
+
+        <div className="table-wrap px-5">
+          <table className="w-full">
+            <thead className="border-y border-stone-100 bg-stone-50/60">
+              <tr>
+                <th className="th">Item</th>
+                <th className="th hidden sm:table-cell">Variant</th>
+                <th className="th">Qty</th>
+                <th className="th hidden sm:table-cell">Unit price</th>
+                <th className="th">Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {lines.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-sm text-stone-400">
+                    No line items on this order.
+                  </td>
+                </tr>
+              ) : (
+                lines.map((line) => (
+                  <tr key={`${line.order_id}-${line.material_id}`}>
+                    <td className="td">
+                      <p className="whitespace-nowrap text-xs font-semibold text-stone-800">
+                        {line.item_code}
+                      </p>
+                      <p className="text-[11px] text-stone-500">
+                        {line.description}
+                      </p>
+                    </td>
+                    <td className="td hidden text-xs text-stone-600 sm:table-cell">
+                      {variantOf(line) || "—"}
+                    </td>
+                    <td className="td whitespace-nowrap text-xs">
+                      {formatQty(line.quantity, line.unit)}
+                    </td>
+                    <td className="td hidden whitespace-nowrap text-xs sm:table-cell">
+                      {money.format(line.unit_price)}
+                    </td>
+                    <td className="td whitespace-nowrap text-xs font-semibold">
+                      {money.format(line.quantity * line.unit_price)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 px-5 py-4">
+          <p className="text-xs text-stone-500">
+            {lines.length} line{lines.length === 1 ? "" : "s"} ·{" "}
+            {formatQty(totalQty, lines[0]?.unit ?? "unit")} total quantity
+          </p>
+          <p className="text-sm font-bold text-stone-900">
+            Total {money.format(totalAmount)}
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }
 

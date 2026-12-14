@@ -59,8 +59,24 @@ export type OrderRow = {
   channel: string;
   remarks: string;
   customer_name: string;
+  customer_type?: string | null;
+  created_by_name?: string | null;
   item_count: number;
   total_quantity: number;
+};
+
+export type OrderLine = {
+  order_id: number;
+  material_id: number;
+  item_code: string;
+  description: string;
+  design: string;
+  color: string;
+  size: string;
+  finish: string;
+  quantity: number;
+  unit: string;
+  unit_price: number;
 };
 
 export type Equipment = {

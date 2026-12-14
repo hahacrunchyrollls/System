@@ -4,7 +4,7 @@ import { requireModuleView } from "@/lib/auth";
 import { productAvailability } from "@/lib/atp";
 import { getDb } from "@/lib/db";
 import { canEdit } from "@/lib/roles";
-import type { OrderRow } from "@/lib/types";
+import type { OrderLine, OrderRow } from "@/lib/types";
 import { OrdersManager } from "./orders-client";
 
 export const metadata: Metadata = { title: "Orders" };
@@ -15,12 +15,22 @@ export default async function OrdersPage() {
 
   const orders = await db<OrderRow[]>`
     select o.order_id, o.order_code, o.order_date, o.requested_delivery_date,
-           o.status, o.channel, o.remarks, c.customer_name,
+           o.status, o.channel, o.remarks, c.customer_name, c.customer_type,
+           u.full_name as created_by_name,
            (select count(*) from order_items oi where oi.order_id = o.order_id)::int as item_count,
            (select coalesce(sum(oi.quantity), 0) from order_items oi where oi.order_id = o.order_id) as total_quantity
     from orders o
     join customers c on c.customer_id = o.customer_id
+    left join users u on u.user_id = o.created_by
     order by o.order_id desc
+  `;
+
+  const lines = await db<OrderLine[]>`
+    select oi.order_id, oi.material_id, oi.quantity, oi.unit, oi.unit_price,
+           m.item_code, m.description, m.design, m.color, m.size, m.finish
+    from order_items oi
+    join materials m on m.material_id = oi.material_id
+    order by oi.order_id desc, oi.order_item_id
   `;
 
   const customers = await db<
@@ -79,6 +89,7 @@ export default async function OrdersPage() {
 
       <OrdersManager
         orders={orders}
+        lines={lines}
         customers={customers}
         materials={materials}
         editable={canEdit(user.role, "orders")}
