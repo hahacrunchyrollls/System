@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getDb } from "@/lib/db";
+import { ensureSeeded } from "@/lib/db";
 import {
   authenticate,
   clearSessionCookie,
@@ -26,6 +26,10 @@ export async function loginAction(
       },
     };
   }
+
+  // Same reason as the login page: sync the environment administrator before
+  // checking credentials, so a newly configured username can sign in at once.
+  await ensureSeeded();
 
   const user = await authenticate(username, password);
   if (!user) {
