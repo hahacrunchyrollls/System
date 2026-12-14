@@ -42,6 +42,17 @@ export function getDb(): Sql {
     idle_timeout: 20,
     connect_timeout: 15,
     prepare: false, // transaction pooler (port 6543) does not support them
+    types: {
+      // `date` columns are calendar dates, not instants. Parsing them into a
+      // JS Date shifts the day in some timezones, so keep the raw
+      // YYYY-MM-DD string the app formats directly.
+      date: {
+        to: 1082,
+        from: [1082],
+        serialize: (value: string) => value,
+        parse: (value: string) => value,
+      },
+    },
   });
 
   globalForDb.__coresyncSql = sql;

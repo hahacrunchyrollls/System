@@ -29,7 +29,7 @@ export default async function ProcurementPage() {
       requested_quantity: number;
       reason: string;
       status: string;
-      created_at: string;
+      created_at: string | Date;
       item_code: string;
       description: string;
       unit: string;
@@ -49,7 +49,7 @@ export default async function ProcurementPage() {
     Array<{
       po_id: number;
       po_code: string;
-      order_date: string;
+      order_date: string | Date;
       status: string;
       remarks: string;
       supplier_name: string;

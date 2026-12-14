@@ -18,7 +18,7 @@ export default async function UsersPage() {
       username: string;
       role: string;
       status: string;
-      created_at: string;
+      created_at: string | Date;
     }>
   >`
     select user_id, full_name, username, role, status, created_at

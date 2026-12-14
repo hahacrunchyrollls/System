@@ -20,8 +20,8 @@ import { formatDate, isPastDate, statusLabel, statusTone, todayISO } from "@/lib
 
 type MaintenanceRow = {
   maintenance_id: number;
-  due_date: string;
-  work_date: string | null;
+  due_date: string | Date;
+  work_date: string | Date | null;
   status: string;
   remarks: string;
   equipment_code: string;

@@ -1,6 +1,6 @@
 /**
  * CoreSync digital illustration for the sign-in panel.
- * Warehouse, material crates, rental equipment and live inventory cards —
+ * Showroom, workshop benches, furniture panels and live operations cards —
  * drawn as a single inline SVG so it ships without an image asset.
  */
 export function LoginArt({ className = "" }: { className?: string }) {
@@ -64,15 +64,17 @@ export function LoginArt({ className = "" }: { className?: string }) {
         <path d="M640 470c18-10 36 0 36 18s-18 26-30 18-10-28-6-36Z" strokeOpacity="0.2" />
       </g>
 
-      {/* ------------------------------------------------------------- crane */}
+      {/* ---------------------------------------------------- furniture rack */}
       <g>
-        <rect x="640" y="168" width="12" height="520" fill="#2b3d63" />
-        <path d="M646 196 372 170" stroke="#3a4f79" strokeWidth="10" strokeLinecap="round" />
-        <path d="M646 196 420 176M646 214l-160-28" stroke="#33466e" strokeWidth="3" />
-        <rect x="654" y="176" width="34" height="20" rx="3" fill="#3a4f79" />
-        <path d="M430 176v108" stroke="#7f93bb" strokeWidth="2" strokeDasharray="5 6" />
-        <path d="M422 292h16l-8 14Z" fill="#f59e0b" />
-        <rect x="618" y="676" width="58" height="12" rx="4" fill="#2b3d63" />
+        <rect x="588" y="468" width="114" height="224" fill="#16223c" stroke="#3e537d" strokeWidth="2" />
+        <path d="M588 528h114M588 588h114M588 648h114" stroke="#3e537d" strokeWidth="2" />
+        <rect x="602" y="500" width="34" height="28" rx="3" fill="#2b3d63" />
+        <rect x="650" y="496" width="36" height="32" rx="3" fill="#2c3f66" />
+        <rect x="602" y="560" width="84" height="28" rx="3" fill="#22345a" />
+        <rect x="602" y="620" width="40" height="28" rx="3" fill="#2b3d63" />
+        <rect x="652" y="620" width="34" height="28" rx="3" fill="#2c3f66" />
+        <circle cx="596" cy="696" r="5" fill="#0b1324" stroke="#445a86" strokeWidth="2" />
+        <circle cx="694" cy="696" r="5" fill="#0b1324" stroke="#445a86" strokeWidth="2" />
       </g>
 
       {/* --------------------------------------------------------- warehouse */}
@@ -81,7 +83,7 @@ export function LoginArt({ className = "" }: { className?: string }) {
         <path d="M150 430 336 344l186 86Z" fill="#1d2d4e" stroke="#3e537d" strokeWidth="2" />
         <path d="M150 430h372" stroke="#f59e0b" strokeOpacity="0.5" strokeWidth="2" />
         <path d="M204 430v-26M256 430v-44M308 430v-58M360 430v-66M412 430v-58M464 430v-44" stroke="#2c3f66" strokeWidth="2" />
-        <rect x="204" y="454" width="122" height="30" rx="6" fill="url(#art-amber)" />
+        <rect x="196" y="454" width="138" height="30" rx="6" fill="url(#art-amber)" />
         <text
           x="265"
           y="474"
@@ -92,7 +94,7 @@ export function LoginArt({ className = "" }: { className?: string }) {
           fill="#121a2e"
           fontFamily="ui-sans-serif, system-ui, sans-serif"
         >
-          BUILDCORE
+          CORESYNC
         </text>
         <rect x="300" y="540" width="94" height="146" fill="#0b1324" stroke="#3e537d" strokeWidth="2" />
         <path d="M300 566h94" stroke="#f59e0b" strokeOpacity="0.55" strokeWidth="2" />
@@ -190,7 +192,7 @@ export function LoginArt({ className = "" }: { className?: string }) {
         <path d="M110 552h100M110 582h100M110 612h74" stroke="#ffffff" strokeOpacity="0.22" strokeWidth="4" strokeLinecap="round" />
       </g>
 
-      {/* ------------------------------------------------------------ truck */}
+      {/* ------------------------------------------------------ delivery van */}
       <g>
         <rect x="46" y="716" width="98" height="54" fill="#1c2c4c" stroke="#445a86" strokeWidth="2" />
         <path d="M46 732h98" stroke="#f59e0b" strokeOpacity="0.6" strokeWidth="2" />

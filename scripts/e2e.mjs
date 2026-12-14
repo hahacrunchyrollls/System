@@ -1,5 +1,5 @@
 /**
- * BIMEMS end-to-end checks for TC-001 … TC-012.
+ * CoreSync end-to-end checks for TC-001 … TC-012.
  *
  * Prerequisites:
  *   1. npm install
@@ -48,12 +48,24 @@ async function launchBrowser() {
   return chromium.launch({ headless: true });
 }
 
+async function nav(page, url, options = {}) {
+  await page.goto(url, {
+    waitUntil: "domcontentloaded",
+    timeout: 90000,
+    ...options,
+  });
+  // React has to hydrate before the form keeps typed values; filling a field
+  // during hydration loses it, which made the registration and inventory
+  // checks flaky against a cold dev server.
+  await page.waitForTimeout(900);
+}
+
 async function waitForText(page, text, timeout = 30000) {
   await page.getByText(text, { exact: false }).first().waitFor({ timeout });
 }
 
 async function login(page, username, password) {
-  await page.goto(`${BASE}/login`, {
+  await nav(page, `${BASE}/login`, {
     waitUntil: "domcontentloaded",
     timeout: 60000,
   });
@@ -98,8 +110,8 @@ const browser = await launchBrowser();
   const context = await browser.newContext();
   const page = await context.newPage();
   page.setDefaultNavigationTimeout(90000);
-  await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
-  await page.goto(`${BASE}/register`, { waitUntil: "domcontentloaded" });
+  await nav(page, `${BASE}/login`, { waitUntil: "domcontentloaded" });
+  await nav(page, `${BASE}/register`, { waitUntil: "domcontentloaded" });
   await context.close();
 }
 
@@ -109,7 +121,7 @@ await runTest(
   "TC-001",
   "Registration with valid details",
   async (page) => {
-    const username = `tuser${String(Date.now()).slice(-6)}`;    await page.goto(`${BASE}/register`, {
+    const username = `tuser${String(Date.now()).slice(-6)}`;    await nav(page, `${BASE}/register`, {
       waitUntil: "domcontentloaded",
       timeout: 60000,
     });
@@ -130,7 +142,7 @@ await runTest(
   "TC-002",
   "Registration with blank required fields",
   async (page) => {
-    await page.goto(`${BASE}/register`, { waitUntil: "domcontentloaded" });
+    await nav(page, `${BASE}/register`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Create account" }).click();
     await waitForText(page, "Please correct the highlighted fields.");
     await waitForText(page, "Full name is required.");
@@ -149,7 +161,7 @@ await runTest(
   "TC-004",
   "Login with incorrect credentials",
   async (page) => {
-    await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+    await nav(page, `${BASE}/login`, { waitUntil: "domcontentloaded" });
     await page.fill("#username", "admin");
     await page.fill("#password", "WrongPass1");
     await page.getByRole("button", { name: "Sign in" }).click();
@@ -159,7 +171,7 @@ await runTest(
 
 // TC-005 — login with blank fields
 await runTest(browser, "TC-005", "Login with blank fields", async (page) => {
-  await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+  await nav(page, `${BASE}/login`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Sign in" }).click();
   await waitForText(page, "Please enter your username and password.");
 });
@@ -175,7 +187,7 @@ await runTest(browser, "TC-006", "Logout ends the session", async (page) => {
 // TC-007 — inventory create
 await runTest(browser, "TC-007", "Add a valid material record", async (page) => {
   await login(page, "warehouse", "Warehouse@123");
-  await page.goto(`${BASE}/inventory`, { waitUntil: "domcontentloaded" });
+  await nav(page, `${BASE}/inventory`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Add material" }).click();
   await page.fill("#itemCode", TEST_CODE);
   await page.fill("#category", "Test");
@@ -192,7 +204,7 @@ await runTest(browser, "TC-007", "Add a valid material record", async (page) => 
 // TC-008 — inventory update
 await runTest(browser, "TC-008", "Update an existing material quantity", async (page) => {
   await login(page, "warehouse", "Warehouse@123");
-  await page.goto(`${BASE}/inventory`, { waitUntil: "domcontentloaded" });
+  await nav(page, `${BASE}/inventory`, { waitUntil: "domcontentloaded" });
   const row = page.locator("tr", { hasText: TEST_CODE }).first();
   await row.getByRole("button", { name: "Edit" }).click();
   await page.fill("#quantity", "42");
@@ -204,7 +216,7 @@ await runTest(browser, "TC-008", "Update an existing material quantity", async (
 // TC-009 — inventory delete/deactivate
 await runTest(browser, "TC-009", "Delete an eligible material record", async (page) => {
   await login(page, "warehouse", "Warehouse@123");
-  await page.goto(`${BASE}/inventory`, { waitUntil: "domcontentloaded" });
+  await nav(page, `${BASE}/inventory`, { waitUntil: "domcontentloaded" });
   page.on("dialog", (dialog) => dialog.accept());
   const row = page.locator("tr", { hasText: TEST_CODE }).first();
   await row.getByRole("button", { name: "Delete" }).click();
@@ -220,7 +232,7 @@ await runTest(
   "Reject negative quantity and missing unit",
   async (page) => {
     await login(page, "warehouse", "Warehouse@123");
-    await page.goto(`${BASE}/inventory`, { waitUntil: "domcontentloaded" });
+    await nav(page, `${BASE}/inventory`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Add material" }).click();
     await page.fill("#itemCode", TEST_CODE);
     await page.fill("#description", "Negative test");
@@ -237,18 +249,18 @@ await runTest(
 await runTest(browser, "TC-011", "Open each module from the dashboard", async (page) => {
   await login(page, "admin", "Admin@123");
   const modules = [
-    ["/orders", "Customer & material orders"],
+    ["/orders", "Customer furniture orders"],
     ["/inventory", "Inventory & warehouse"],
     ["/procurement", "Procurement & suppliers"],
     ["/receiving", "Goods receiving & quality inspection"],
-    ["/rental", "Equipment rental & reservations"],
-    ["/maintenance", "Equipment maintenance & condition"],
-    ["/employees", "Employees & operator assignment"],
+    ["/rental", "Production equipment rental & reservations"],
+    ["/maintenance", "Production equipment maintenance & condition"],
+    ["/employees", "Employees & workshop assignment"],
     ["/service", "Customer service & replacements"],
     ["/users", "User accounts & roles"],
   ];
   for (const [route, heading] of modules) {
-    await page.goto(`${BASE}${route}`, { waitUntil: "domcontentloaded" });
+    await nav(page, `${BASE}${route}`, { waitUntil: "domcontentloaded" });
     await page.locator("h1", { hasText: heading }).first().waitFor();
   }
 });
@@ -260,7 +272,7 @@ await runTest(
   "Restricted role is blocked from user administration",
   async (page) => {
     await login(page, "manager", "Manager@123");
-    await page.goto(`${BASE}/users`, { waitUntil: "domcontentloaded" });
+    await nav(page, `${BASE}/users`, { waitUntil: "domcontentloaded" });
     await page.waitForURL("**/dashboard?denied=1", { timeout: 20000 });
     await waitForText(page, "does not have access");
   },

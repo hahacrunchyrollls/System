@@ -17,7 +17,7 @@ export default async function ReceivingPage() {
     receiving_code: string;
     received_quantity: number;
     unit: string;
-    received_date: string;
+    received_date: string | Date;
     status: string;
     supplier_name: string;
     item_code: string;
@@ -46,7 +46,7 @@ export default async function ReceivingPage() {
     inspection_id: number;
     result: string;
     remarks: string;
-    inspection_date: string;
+    inspection_date: string | Date;
     inspector_name: string | null;
     receiving_code: string;
     received_quantity: number;

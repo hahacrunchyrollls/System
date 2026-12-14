@@ -67,10 +67,23 @@ export function statusTone(status: string): Tone {
   return STATUS_META[status]?.tone ?? "slate";
 }
 
-export function formatDate(value: string | null | undefined): string {
+export function formatDate(value: string | Date | null | undefined): string {
   if (!value) return "—";
+
+  // A plain YYYY-MM-DD is a calendar date. Parse it into local components so
+  // the shown day never shifts with the server's timezone.
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split("-").map(Number);
+    const calendar = new Date(year, month - 1, day);
+    return new Intl.DateTimeFormat("en-PH", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    }).format(calendar);
+  }
+
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
+  if (Number.isNaN(date.getTime())) return String(value);
   return new Intl.DateTimeFormat("en-PH", {
     year: "numeric",
     month: "short",
@@ -78,10 +91,10 @@ export function formatDate(value: string | null | undefined): string {
   }).format(date);
 }
 
-export function formatDateTime(value: string | null | undefined): string {
+export function formatDateTime(value: string | Date | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
+  if (Number.isNaN(date.getTime())) return String(value);
   return new Intl.DateTimeFormat("en-PH", {
     year: "numeric",
     month: "short",
@@ -98,7 +111,7 @@ export function formatQty(value: number, unit?: string): string {
   return unit ? `${formatted} ${unit}` : formatted;
 }
 
-export function isPastDate(value: string): boolean {
+export function isPastDate(value: string | Date): boolean {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return false;
   const today = new Date();

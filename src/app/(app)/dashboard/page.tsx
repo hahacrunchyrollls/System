@@ -55,7 +55,7 @@ export default async function DashboardPage({
     Array<{
       order_id: number;
       order_code: string;
-      requested_delivery_date: string;
+      requested_delivery_date: string | Date;
       status: string;
       customer_name: string;
     }>
@@ -73,7 +73,7 @@ export default async function DashboardPage({
   const overdueRows = await db<
     Array<{
       maintenance_id: number;
-      due_date: string;
+      due_date: string | Date;
       status: string;
       remarks: string;
       equipment_code: string;
@@ -99,8 +99,8 @@ export default async function DashboardPage({
     Array<{
       order_id: number;
       order_code: string;
-      order_date: string;
-      requested_delivery_date: string;
+      order_date: string | Date;
+      requested_delivery_date: string | Date;
       status: string;
       customer_name: string;
       item_count: number;

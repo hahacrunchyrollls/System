@@ -7,13 +7,10 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 
 const ART_CANDIDATES: Array<{ file: string; type: string }> = [
   { file: "public/login-art.png", type: "image/png" },
+  { file: "public/login-art.jpg", type: "image/jpeg" },
   { file: "Build_Core_login.png", type: "image/png" },
   { file: "Build_Core_login.jpg", type: "image/jpeg" },
   { file: "Build_Core_login.jpeg", type: "image/jpeg" },
-  {
-    file: "C:\\Users\\jeric\\AppData\\Local\\Temp\\claude\\5364da50db9ed84b\\fa19d56f-3829-4abe-84bd-15a28de6aa37\\images\\9.png",
-    type: "image/png",
-  },
 ];
 
 let cachedArtwork: string | null = null;

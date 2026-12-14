@@ -17,7 +17,7 @@ type UserRow = {
   username: string;
   role: string;
   status: string;
-  created_at: string;
+  created_at: string | Date;
   role_label: string;
 };
 
@@ -97,7 +97,7 @@ export function UsersManager({ users }: { users: UserRow[] }) {
                     </td>
                     <td className="td text-xs">{user.role_label}</td>
                     <td className="td whitespace-nowrap text-xs text-stone-500">
-                      {formatDate(user.created_at.slice(0, 10))}
+                      {formatDate(user.created_at)}
                     </td>
                     <td className="td">
                       <Badge tone={statusTone(user.status)} dot>

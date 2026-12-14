@@ -31,8 +31,8 @@ export type Location = {
 export type OrderRow = {
   order_id: number;
   order_code: string;
-  order_date: string;
-  requested_delivery_date: string;
+  order_date: string | Date;
+  requested_delivery_date: string | Date;
   status: string;
   remarks: string;
   customer_name: string;
@@ -56,8 +56,8 @@ export type ReservationRow = {
   equipment_code: string;
   equipment_type: string;
   operator_name: string;
-  start_date: string;
-  end_date: string;
+  start_date: string | Date;
+  end_date: string | Date;
   status: string;
 };
 

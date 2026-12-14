@@ -27,7 +27,7 @@ type RequestRow = {
   requested_quantity: number;
   reason: string;
   status: string;
-  created_at: string;
+  created_at: string | Date;
   item_code: string;
   description: string;
   unit: string;
@@ -37,7 +37,7 @@ type RequestRow = {
 type PurchaseOrderRow = {
   po_id: number;
   po_code: string;
-  order_date: string;
+  order_date: string | Date;
   status: string;
   remarks: string;
   supplier_name: string;
@@ -195,7 +195,7 @@ export function ProcurementManager({
                       <td className="td text-xs">
                         {request.requested_by_name ?? "—"}
                         <span className="block text-[11px] text-stone-400">
-                          {formatDate(request.created_at.slice(0, 10))}
+                          {formatDate(request.created_at)}
                         </span>
                       </td>
                       <td className="td">

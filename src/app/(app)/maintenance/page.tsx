@@ -22,8 +22,8 @@ export default async function MaintenancePage() {
   const records = await db<
     Array<{
       maintenance_id: number;
-      due_date: string;
-      work_date: string | null;
+      due_date: string | Date;
+      work_date: string | Date | null;
       status: string;
       remarks: string;
       equipment_code: string;

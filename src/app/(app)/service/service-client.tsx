@@ -20,7 +20,7 @@ type ComplaintRow = {
   complaint_type: string;
   details: string;
   status: string;
-  created_at: string;
+  created_at: string | Date;
   customer_name: string;
   order_code: string | null;
 };
@@ -29,7 +29,7 @@ type ReplacementRow = {
   replacement_id: number;
   reason: string;
   status: string;
-  created_at: string;
+  created_at: string | Date;
   order_code: string;
   customer_name: string;
   complaint_type: string | null;
@@ -183,7 +183,7 @@ export function ServiceManager({
                         {complaint.details}
                       </td>
                       <td className="td whitespace-nowrap text-xs">
-                        {formatDate(complaint.created_at.slice(0, 10))}
+                        {formatDate(complaint.created_at)}
                       </td>
                       <td className="td">
                         <Badge tone={statusTone(complaint.status)} dot>
@@ -242,7 +242,7 @@ export function ServiceManager({
                         {replacement.reason}
                       </td>
                       <td className="td whitespace-nowrap text-xs">
-                        {formatDate(replacement.created_at.slice(0, 10))}
+                        {formatDate(replacement.created_at)}
                       </td>
                       <td className="td">
                         <Badge tone={statusTone(replacement.status)} dot>

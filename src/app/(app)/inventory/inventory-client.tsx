@@ -56,6 +56,16 @@ export function InventoryManager({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [notice, setNotice] = useState<Notice | null>(null);
+  // The delete state lives here, not in the row button: a delete removes the
+  // row from the list, which unmounts the button before its effect could show
+  // the result.
+  const [deleteState, deleteAction] = useActionState<FormState, FormData>(
+    deleteMaterialAction,
+    EMPTY_FORM_STATE,
+  );
+  useResultFeedback(deleteState, (ok, text) =>
+    setNotice({ tone: ok ? "green" : "red", text }),
+  );
   const [modal, setModal] = useState<
     null | { mode: "create" } | { mode: "edit"; material: Material }
   >(null);
@@ -218,9 +228,7 @@ export function InventoryManager({
                             </button>
                             <DeleteMaterialButton
                               material={material}
-                              onResult={(ok, text) =>
-                                setNotice({ tone: ok ? "green" : "red", text })
-                              }
+                              action={deleteAction}
                             />
                           </div>
                         </td>
@@ -459,21 +467,14 @@ function MaterialForm({
 
 function DeleteMaterialButton({
   material,
-  onResult,
+  action,
 }: {
   material: Material;
-  onResult: (ok: boolean, message: string) => void;
+  action: (formData: FormData) => void;
 }) {
-  const [state, formAction] = useActionState<FormState, FormData>(
-    deleteMaterialAction,
-    EMPTY_FORM_STATE,
-  );
-
-  useResultFeedback(state, onResult);
-
   return (
     <form
-      action={formAction}
+      action={action}
       onSubmit={(event) => {
         const confirmed = window.confirm(
           `Delete or deactivate ${material.item_code} — ${material.description}?`,

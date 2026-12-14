@@ -17,7 +17,7 @@ export default async function ServicePage() {
       complaint_type: string;
       details: string;
       status: string;
-      created_at: string;
+      created_at: string | Date;
       customer_name: string;
       order_code: string | null;
     }>
@@ -35,7 +35,7 @@ export default async function ServicePage() {
       replacement_id: number;
       reason: string;
       status: string;
-      created_at: string;
+      created_at: string | Date;
       order_code: string;
       customer_name: string;
       complaint_type: string | null;
