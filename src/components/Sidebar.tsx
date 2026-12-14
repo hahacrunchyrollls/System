@@ -4,11 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { logoutAction } from "@/app/actions/auth";
+import { Avatar } from "@/components/Avatar";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Icon, type IconName } from "@/components/icons";
 import { canView, ROLE_LABELS, type ModuleKey, type Role } from "@/lib/roles";
 import type { SessionUser } from "@/lib/types";
-import { initials } from "@/lib/utils";
 
 const NAV: Array<{
   key: ModuleKey;
@@ -75,10 +75,7 @@ function UserCard({ user }: { user: SessionUser }) {
   return (
     <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.09] to-white/[0.02] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
       <div className="flex items-center gap-3">
-        <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-amber-600 text-xs font-bold text-stone-900 ring-2 ring-white/10">
-          {initials(user.full_name)}
-          <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#151935] bg-emerald-400" />
-        </span>
+        <Avatar name={user.full_name} size={40} online />
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-semibold text-white">
             {user.full_name}
