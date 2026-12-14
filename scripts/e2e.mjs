@@ -97,6 +97,9 @@ async function waitForText(page, text, timeout = 30000) {
 }
 
 async function login(page, username, password) {
+  // /login redirects an authenticated visitor to the dashboard, so start each
+  // sign-in from a clean session; tests switch users inside one context.
+  await page.context().clearCookies();
   await nav(page, `${BASE}/login`, {
     waitUntil: "domcontentloaded",
     timeout: 60000,
@@ -183,7 +186,7 @@ await runTest(browser, "TC-006", "Logout ends the session", async (page) => {
 
 // TC-007 — inventory create
 await runTest(browser, "TC-007", "Add a valid material record", async (page) => {
-  await login(page, "warehouse", "Warehouse@123");
+  await login(page, ADMIN_USER, ADMIN_PASS);
   await nav(page, `${BASE}/inventory`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Add material" }).click();
   await page.fill("#itemCode", TEST_CODE);
@@ -200,7 +203,7 @@ await runTest(browser, "TC-007", "Add a valid material record", async (page) => 
 
 // TC-008 — inventory update
 await runTest(browser, "TC-008", "Update an existing material quantity", async (page) => {
-  await login(page, "warehouse", "Warehouse@123");
+  await login(page, ADMIN_USER, ADMIN_PASS);
   await nav(page, `${BASE}/inventory`, { waitUntil: "domcontentloaded" });
   const row = page.locator("tr", { hasText: TEST_CODE }).first();
   await row.getByRole("button", { name: "Edit" }).click();
@@ -216,7 +219,7 @@ await runTest(browser, "TC-008", "Update an existing material quantity", async (
 
 // TC-009 — inventory delete/deactivate
 await runTest(browser, "TC-009", "Delete an eligible material record", async (page) => {
-  await login(page, "warehouse", "Warehouse@123");
+  await login(page, ADMIN_USER, ADMIN_PASS);
   await nav(page, `${BASE}/inventory`, { waitUntil: "domcontentloaded" });
   page.on("dialog", (dialog) => dialog.accept());
   const row = page.locator("tr", { hasText: TEST_CODE }).first();
@@ -232,7 +235,7 @@ await runTest(
   "TC-010",
   "Reject negative quantity and missing unit",
   async (page) => {
-    await login(page, "warehouse", "Warehouse@123");
+    await login(page, ADMIN_USER, ADMIN_PASS);
     await nav(page, `${BASE}/inventory`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Add material" }).click();
     await page.fill("#itemCode", TEST_CODE);
@@ -268,16 +271,41 @@ await runTest(browser, "TC-011", "Open each module from the dashboard", async (p
   }
 });
 
-// TC-012 — role-based access
+// TC-012 — role-based access. Accounts are admin-created, so make one first.
+const RESTRICTED_USER = "restricted_qa";
+const RESTRICTED_PASS = "Restricted@123";
 await runTest(
   browser,
   "TC-012",
   "Restricted role is blocked from user administration",
   async (page) => {
-    await login(page, "manager", "Manager@123");
+    await login(page, ADMIN_USER, ADMIN_PASS);
+    await nav(page, `${BASE}/users`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Create account" }).click();
+    await page.fill("#fullName", "Restricted QA");
+    await page.fill("#username", RESTRICTED_USER);
+    await page.selectOption("#role", "sales");
+    await page.fill("#password", RESTRICTED_PASS);
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Create account" })
+      .click();
+    // The account may already exist from an earlier run; both outcomes are fine.
+    await page.waitForTimeout(3000);
+
+    await login(page, RESTRICTED_USER, RESTRICTED_PASS);
     await nav(page, `${BASE}/users`, { waitUntil: "domcontentloaded" });
     await page.waitForURL("**/dashboard?denied=1", { timeout: 20000 });
     await waitForText(page, "does not have access");
+
+    // Leave the portal as we found it: deactivate the probe account.
+    await login(page, ADMIN_USER, ADMIN_PASS);
+    await nav(page, `${BASE}/users`, { waitUntil: "domcontentloaded" });
+    const probe = page.locator("tr", { hasText: RESTRICTED_USER }).first();
+    if (await probe.count()) {
+      await probe.getByRole("button", { name: "Deactivate" }).click();
+      await page.waitForTimeout(2000);
+    }
   },
 );
 

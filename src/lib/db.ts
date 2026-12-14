@@ -120,30 +120,13 @@ export async function seedIfEmpty(sql: Sql): Promise<void> {
       values (${admin.name}, ${admin.username}, ${hashPassword(admin.password)}, 'administrator')
     `;
 
-    const users: Array<[string, string, string, string]> = [
-      ["Marco Dela Cruz", "sales", "Sales@123", "sales"],
-      ["Liza Santos", "warehouse", "Warehouse@123", "warehouse"],
-      ["Paolo Garcia", "procurement", "Procurement@123", "procurement"],
-      ["Grace Lim", "quality", "Quality@123", "quality"],
-      ["Rico Mercado", "rental", "Rental@123", "rental"],
-      ["Nico Tan", "maintenance", "Maintenance@123", "maintenance"],
-      ["Bea Ong", "hr", "Hr@123", "hr"],
-      ["Jessa Cruz", "service", "Service@123", "customer_service"],
-      ["Victor Uy", "manager", "Manager@123", "management"],
-    ];
-    for (const [name, username, password, role] of users) {
-      await tx`
-        insert into users (full_name, username, password_hash, role)
-        values (${name}, ${username}, ${hashPassword(password)}, ${role})
-      `;
-    }
-
-    const userId = async (username: string): Promise<number> => {
-      const [row] = await tx<[{ user_id: number }]>`
-        select user_id from users where username = ${username}
-      `;
-      return row.user_id;
-    };
+    // Only the environment administrator exists. Every other account is
+    // created by that administrator from User Accounts, so the demo records
+    // below are attributed to it.
+    const [adminRow] = await tx<[{ user_id: number }]>`
+      select user_id from users where lower(username) = lower(${admin.username})
+    `;
+    const adminId = adminRow.user_id;
 
     // ------------------------------------------------------------ locations
     const locations: Array<[string, string, string]> = [
@@ -394,7 +377,7 @@ export async function seedIfEmpty(sql: Sql): Promise<void> {
         items: [["PRD-011", 3]],
       },
     ];
-    const salesId = await userId("sales");
+    const salesId = adminId;
     const orderIds: number[] = [];
     for (const o of orders) {
       const [orderRow] = await tx<[{ order_id: number }]>`
@@ -439,7 +422,7 @@ export async function seedIfEmpty(sql: Sql): Promise<void> {
     }
 
     // -------------------------------------------------------------- purchase
-    const warehouseId = await userId("warehouse");
+    const warehouseId = adminId;
     const [req1] = await tx<[{ request_id: number }]>`
       insert into purchase_requests
         (material_id, requested_quantity, reason, status, requested_by)
@@ -492,7 +475,7 @@ export async function seedIfEmpty(sql: Sql): Promise<void> {
     `;
 
     // ------------------------------------------------------------ inspections
-    const qualityId = await userId("quality");
+    const qualityId = adminId;
     await tx`
       insert into inspections (receiving_id, inspector_id, result, remarks, inspection_date)
       values (${rec1.receiving_id}, ${qualityId}, 'accepted',
@@ -554,7 +537,7 @@ export async function seedIfEmpty(sql: Sql): Promise<void> {
     };
 
     // ------------------------------------------------------------ reservations
-    const rentalId = await userId("rental");
+    const rentalId = adminId;
     const reservations: Array<
       [string, number, number, number | null, number, number, string]
     > = [

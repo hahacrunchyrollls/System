@@ -26,7 +26,7 @@ SESSION_SECRET=change-me
 
 The demonstration dataset is inserted automatically the first time the app opens
 with an empty `users` table, so a fresh Supabase project starts with the sample
-records and the demo accounts below.
+records and the administrator account described below.
 
 ## Quick start
 
@@ -168,25 +168,15 @@ The script drives Chrome or Edge (through `playwright-core`, no browser download
 executes the twelve documented test cases, saves screenshots to `artifacts/`, and prints a
 pass/fail summary. Results are recorded in `TESTING.md` after the checks are run.
 
-## Demo accounts
+## Accounts
 
-| Role | Username | Password |
-| --- | --- | --- |
-| System Administrator | `admin` | `Admin@123` |
-| Sales User | `sales` | `Sales@123` |
-| Warehouse User | `warehouse` | `Warehouse@123` |
-| Procurement User | `procurement` | `Procurement@123` |
-| Quality Inspector | `quality` | `Quality@123` |
-| Rental Coordinator | `rental` | `Rental@123` |
-| Maintenance User | `maintenance` | `Maintenance@123` |
-| HR User | `hr` | `Hr@123` |
-| Customer Service User | `service` | `Service@123` |
-| Management User | `manager` | `Manager@123` |
+There are no seeded accounts. The only account a fresh database gets is the
+administrator from `ADMIN_USERNAME` / `ADMIN_PASSWORD` (optional `ADMIN_NAME`)
+in the environment.
 
 Public sign-up is disabled: only an administrator can create accounts, from
-**User Accounts**, where the role is chosen. The administrator itself is
-bootstrapped from `ADMIN_USERNAME` / `ADMIN_PASSWORD` (and optional
-`ADMIN_NAME`) in the environment, so a fresh deployment has exactly one way in.
+**User Accounts**, where the role is chosen and the account can be deactivated
+later.
 
 ## Implementation coverage (per project directive)
 
