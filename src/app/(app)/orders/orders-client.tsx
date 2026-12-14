@@ -364,8 +364,14 @@ function OrderDetailCard({
   const variantOf = (line: OrderLine) =>
     [line.design, line.color, line.size, line.finish].filter(Boolean).join(" · ");
 
-  return (
-    <div className="fixed inset-0 z-[70] overflow-y-auto bg-slate-950/50 backdrop-blur-sm">
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[70] overflow-y-auto bg-slate-950/50 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="flex min-h-full items-center justify-center p-4">
         <div className="animate-pop my-4 w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4">
@@ -499,7 +505,8 @@ function OrderDetailCard({
         </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
