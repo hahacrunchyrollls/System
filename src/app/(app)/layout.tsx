@@ -5,6 +5,12 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { getSessionUser } from "@/lib/auth";
 import { ensureSeeded } from "@/lib/db";
 
+// Every module behind this layout is per-user and reads the database. Forcing
+// dynamic rendering keeps `next build` from prerendering them — otherwise a
+// build needs a live Supabase connection and fails with "SUPABASE_DB_URL is
+// not set" on a machine that has no environment yet.
+export const dynamic = "force-dynamic";
+
 export default async function AppLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {

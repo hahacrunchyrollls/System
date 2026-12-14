@@ -54,10 +54,24 @@ async function nav(page, url, options = {}) {
     timeout: 90000,
     ...options,
   });
-  // React has to hydrate before the form keeps typed values; filling a field
-  // during hydration loses it, which made the registration and inventory
-  // checks flaky against a cold dev server.
-  await page.waitForTimeout(900);
+  // React overwrites inputs it hydrates, so values typed before hydration are
+  // lost. Wait until React has attached to the form (it stamps its internal
+  // __reactProps$ key on hydrated nodes) instead of guessing with a delay.
+  await page
+    .waitForFunction(
+      () => {
+        const form = document.querySelector("form");
+        if (!form) return false;
+        return Object.keys(form).some(
+          (key) =>
+            key.startsWith("__reactProps$") || key.startsWith("__reactFiber$"),
+        );
+      },
+      null,
+      { timeout: 20000 },
+    )
+    .catch(() => undefined);
+  await page.waitForTimeout(250);
 }
 
 async function waitForText(page, text, timeout = 30000) {

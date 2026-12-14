@@ -455,10 +455,10 @@ install_deps() {
   export npm_config_cache="${npm_config_cache:-/root/.npm}"
   mkdir -p "$npm_config_cache"
   if [[ -f package-lock.json ]]; then
-    npm ci --include=dev --no-audit --no-fund
+    npm ci --include=dev --no-audit --no-fund || return 1
   else
     warn "package-lock.json missing — falling back to npm install"
-    npm install --include=dev --no-audit --no-fund
+    npm install --include=dev --no-audit --no-fund || return 1
   fi
 }
 
@@ -467,11 +467,17 @@ build_app() {
   cd "$APP_DIR"
   export NODE_ENV=production
   export HOME="${HOME:-/root}"
+  # `next build` evaluates pages, and a page can reach the database while it
+  # is being collected. Without these exports the build fails on a fresh
+  # server with "SUPABASE_DB_URL is not set" — and, before the fix below, that
+  # failure was silent.
+  export SUPABASE_DB_URL
+  export SESSION_SECRET="${ENV_SESSION_SECRET:-${SUPABASE_DB_URL:+build}}"
 
-  npm run build
+  npm run build || return 1
 
   # next start writes to .next/cache at runtime; the service user owns it.
-  chown -R "${APP_USER}:${APP_USER}" "$APP_DIR"
+  chown -R "${APP_USER}:${APP_USER}" "$APP_DIR" || return 1
 }
 
 # ---------------------------------------------------------------------------
@@ -485,6 +491,7 @@ write_env_file() {
     existing_db="$(grep -m1 '^SUPABASE_DB_URL=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)"
   fi
   secret="${existing_secret:-$(openssl rand -hex 32)}"
+  ENV_SESSION_SECRET="$secret"
 
   # The connection string is captured from the flag, the environment, or the
   # previous env file, in that order. A fresh install must end up with one.
@@ -508,7 +515,41 @@ EOF
   fi
 }
 
+# Installs made before the CoreSync rename left a bimems.service pointing at
+# /opt/bimems. It keeps restarting next to the new unit, so retire it.
+retire_legacy_service() {
+  local legacy="bimems"
+  [[ "$SERVICE_NAME" != "$legacy" ]] || return 0
+  local unit="/etc/systemd/system/${legacy}.service"
+  local site_available="/etc/nginx/sites-available/${legacy}"
+  local site_enabled="/etc/nginx/sites-enabled/${legacy}"
+  local retired=0
+
+  if [[ -f "$unit" ]]; then
+    log "Retiring the old ${legacy}.service unit"
+    systemctl disable --now "${legacy}.service" >/dev/null 2>&1 || true
+    rm -f "$unit"
+    retired=1
+  fi
+
+  # An old nginx site claims the same server_name; left enabled it can answer
+  # for the domain and proxy to the retired port.
+  if [[ -e "$site_enabled" || -f "$site_available" ]]; then
+    log "Removing the old nginx site ${legacy}"
+    rm -f "$site_enabled" "$site_available"
+    retired=1
+  fi
+
+  if [[ $retired -eq 1 ]]; then
+    systemctl daemon-reload
+    nginx -t >/dev/null 2>&1 && systemctl reload nginx >/dev/null 2>&1 || true
+    info "the previous application directory is left in place for reference"
+  fi
+}
+
 write_service() {
+  retire_legacy_service
+
   local node_bin
   node_bin="$(command -v node)" || die "node is not on PATH"
   [[ -x "$node_bin" ]] || die "node at '${node_bin}' is not executable"
@@ -672,15 +713,18 @@ EOF
 
 # ---------------------------------------------------------------------------
 build_and_install() {
-  install_deps
-  build_app
-  write_env_file
-  write_service
+  # Each step is checked explicitly. `set -e` is ignored for a function called
+  # from an `if` condition (and in subshells too), so a bare `npm run build`
+  # could fail and still let the service start against a half-written .next.
+  write_env_file   || return 1
+  install_deps     || return 1
+  build_app        || return 1
+  write_service    || return 1
   if [[ $DO_NGINX -eq 1 ]]; then
-    write_nginx
-    open_firewall
+    write_nginx    || return 1
+    open_firewall  || return 1
   fi
-  save_state
+  save_state       || return 1
 }
 
 main() {
