@@ -91,10 +91,6 @@ export function LoginForm() {
       <SubmitButton className="auth-submit" pendingText="Signing in…">
         Sign in
       </SubmitButton>
-
-      <p className="text-center text-xs text-stone-400">
-        Accounts are created by the system administrator.
-      </p>
     </form>
   );
 }
