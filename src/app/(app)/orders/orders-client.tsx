@@ -201,16 +201,23 @@ export function OrdersManager({
                     order.status !== "delivered" &&
                     order.status !== "cancelled";
                   return (
-                    <tr key={order.order_id} className="hover:bg-stone-50/60">
+                    <tr
+                      key={order.order_id}
+                      onClick={() => setDetailId(order.order_id)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setDetailId(order.order_id);
+                        }
+                      }}
+                      tabIndex={0}
+                      aria-label={`View details for ${order.order_code}`}
+                      className="cursor-pointer transition-colors hover:bg-stone-50/60 focus:bg-stone-50/60 focus:outline-none"
+                    >
                       <td className="td">
-                        <button
-                          type="button"
-                          onClick={() => setDetailId(order.order_id)}
-                          className="font-mono text-xs font-semibold text-brand-700 hover:underline"
-                          title="View order details"
-                        >
+                        <span className="font-mono text-xs font-semibold text-brand-700">
                           {order.order_code}
-                        </button>
+                        </span>
                         <p className="max-w-[200px] truncate text-[11px] text-stone-400">
                           <span className="capitalize">{order.channel}</span>
                           {order.remarks ? ` · ${order.remarks}` : ""}
@@ -244,7 +251,11 @@ export function OrdersManager({
                         </Badge>
                       </td>
                       {editable ? (
-                        <td className="td">
+                        <td
+                          className="td"
+                          onClick={(event) => event.stopPropagation()}
+                          onKeyDown={(event) => event.stopPropagation()}
+                        >
                           <StatusForm
                             order={order}
                             onResult={(ok, text) =>
@@ -354,8 +365,9 @@ function OrderDetailCard({
     [line.design, line.color, line.size, line.finish].filter(Boolean).join(" · ");
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm">
-      <div className="animate-pop mt-8 w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
+    <div className="fixed inset-0 z-[70] overflow-y-auto bg-slate-950/50 backdrop-blur-sm">
+      <div className="flex min-h-full items-center justify-center p-4">
+        <div className="animate-pop my-4 w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4">
           <div>
             <div className="flex items-center gap-2">
@@ -484,6 +496,7 @@ function OrderDetailCard({
           <p className="text-sm font-bold text-stone-900">
             Total {money.format(totalAmount)}
           </p>
+        </div>
         </div>
       </div>
     </div>
