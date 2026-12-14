@@ -9,10 +9,6 @@ export const metadata: Metadata = {
   },
   description:
     "BuildCore Integrated Materials and Equipment Management System — construction materials distribution and equipment rental operations.",
-  icons: {
-    icon: "/bimems-logo.png",
-    apple: "/bimems-logo.png",
-  },
 };
 
 export default function RootLayout({
