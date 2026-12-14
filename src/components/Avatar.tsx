@@ -1,12 +1,10 @@
 /**
  * Identity seal for an account.
  *
- * The default in every template is a gradient circle with initials. This is a
- * small printed badge instead: a deep plate tinted with a per-name hue, a
- * one-corner cut like a luggage tag, a hairline edge, a faint diagonal
- * texture and the monogram in a light tint of the same hue. Hue comes from
- * the name, so one account keeps the same seal everywhere and no two built-in
- * demo users look alike.
+ * A neutral slate plate with a tone bar down one edge and the monogram in a
+ * light ink. The hue comes from the name, so an account keeps the same accent
+ * everywhere, but the surface stays quiet: the colour is a detail, not a
+ * block, which keeps a long list of accounts from looking like confetti.
  */
 
 /** Stable 32-bit hash so one name always picks the same seal. */
@@ -25,7 +23,7 @@ function hashName(name: string): number {
   return h >>> 0;
 }
 
-/** Designed hues around the wheel; each keeps a readable plate and light ink. */
+/** Designed hues around the wheel; each reads clearly on the slate plate. */
 const HUES = [6, 24, 42, 64, 88, 112, 136, 160, 184, 204, 222, 240, 262, 284, 306, 330];
 
 export function monogram(name: string): string {
@@ -47,69 +45,37 @@ export function Avatar({
   online?: boolean;
   className?: string;
 }) {
-  const tone = hashName(`${name}~46`) % HUES.length;
-  const hue = HUES[tone];
+  const hue = HUES[hashName(`${name}~46`) % HUES.length];
   const label = monogram(name);
 
-  const plateTop = `hsl(${hue} 42% 26%)`;
-  const plateBottom = `hsl(${hue} 46% 15%)`;
-  const edge = `hsl(${hue} 58% 46% / 0.85)`;
-  const ink = `hsl(${hue} 84% 84%)`;
-  const accent = `hsl(${hue} 88% 66%)`;
-
-  const r = Math.round(size * 0.3);
-  const cut = Math.max(3, Math.round(size * 0.1));
-  const hair = Math.max(1, Math.round(size / 28));
-  const texture = Math.max(3, Math.round(size / 7));
+  const accent = `hsl(${hue} 72% 60%)`;
+  const bar = Math.max(2, Math.round(size * 0.1));
+  const radius = Math.round(size * 0.28);
 
   return (
     <span
-      className={`relative inline-flex shrink-0 ${className}`}
-      style={{ width: size, height: size }}
+      className={`relative inline-flex shrink-0 overflow-hidden ${className}`}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radius,
+        background: "#1c2436",
+        boxShadow: "inset 0 0 0 1px rgba(148,163,184,0.14)",
+      }}
     >
       <span
         aria-hidden="true"
-        className="absolute inset-0"
-        style={{
-          // one squared corner reads as a tag rather than a generic avatar
-          borderRadius: `${r}px ${r}px ${cut}px ${r}px`,
-          background: `linear-gradient(155deg, ${plateTop} 0%, ${plateBottom} 100%)`,
-          border: `${hair}px solid ${edge}`,
-          boxShadow: `inset 0 ${hair}px 0 hsl(${hue} 52% 62% / 0.28), inset 0 -${hair * 2}px 0 hsl(${hue} 60% 8% / 0.3)`,
-        }}
+        className="absolute top-0 bottom-0 left-0"
+        style={{ width: bar, background: accent }}
       />
       <span
-        aria-hidden="true"
-        className="absolute inset-0 overflow-hidden opacity-[0.13]"
+        className="flex h-full w-full items-center justify-center font-bold"
         style={{
-          borderRadius: `${r}px ${r}px ${cut}px ${r}px`,
-          backgroundImage: `repeating-linear-gradient(118deg, hsl(${hue} 90% 78% / 0.9) 0px, hsl(${hue} 90% 78% / 0.9) ${hair}px, transparent ${hair}px, transparent ${texture}px)`,
-        }}
-      />
-      {/* tone strip along the square corner, so the cut has a reason */}
-      <span
-        aria-hidden="true"
-        className="absolute"
-        style={{
-          right: 0,
-          bottom: 0,
-          width: Math.max(4, Math.round(size * 0.3)),
-          height: Math.max(2, Math.round(size * 0.06)),
-          background: accent,
-          borderBottomRightRadius: cut,
-          opacity: 0.95,
-        }}
-      />
-      <span
-        className="relative flex h-full w-full items-center justify-center font-bold"
-        style={{
-          color: ink,
+          paddingLeft: bar,
+          color: "#dbe3f0",
           fontSize: Math.max(9, Math.round(size * 0.35)),
           lineHeight: 1,
-          letterSpacing: size > 30 ? "0.02em" : "0",
-          textShadow: `0 1px 2px hsl(${hue} 60% 6% / 0.75)`,
-          // keep clear of the tinted strip in the corner
-          paddingBottom: Math.round(size * 0.04),
+          letterSpacing: size > 30 ? "0.01em" : "0",
         }}
       >
         {label}
@@ -118,8 +84,8 @@ export function Avatar({
         <span
           className="absolute rounded-full bg-emerald-400"
           style={{
-            right: -2,
-            top: -2,
+            right: -1,
+            top: -1,
             width: Math.max(7, Math.round(size * 0.2)),
             height: Math.max(7, Math.round(size * 0.2)),
             boxShadow: `0 0 0 ${Math.max(2, Math.round(size * 0.045))}px #151935`,
