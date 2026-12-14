@@ -5,10 +5,11 @@
 # Installs Node.js, nginx, a systemd service and a Let's Encrypt certificate
 # for the BuildCore BIMEMS Next.js application.
 #
-# Safe to re-run: the SQLite database and the session secret are preserved,
-# the code is refreshed and rebuilt.
+# Safe to re-run: updates download the branch again and replace the code,
+# while the SQLite database and the session secret are preserved.
 #
 #   sudo bash install.sh --domain app.example.com --email you@example.com
+#   sudo bash install.sh                       # later: update only
 #
 # Run `bash install.sh --help` for every option.
 # ---------------------------------------------------------------------------
@@ -22,6 +23,7 @@ APP_USER="bimems"
 SERVICE_NAME="bimems"
 APP_DIR="/opt/bimems"
 STAGING_DIR="/opt/bimems-src"
+BACKUP_DIR="/opt/bimems-previous"
 DB_DIR="/var/lib/bimems"
 ENV_FILE="/etc/bimems.env"
 APP_PORT="3000"
@@ -34,6 +36,8 @@ BRANCH="$DEFAULT_BRANCH"
 TOKEN="${GITHUB_TOKEN:-}"
 SOURCE=""
 FORCE_DOWNLOAD=0
+IS_EXISTING=0
+STATE_FILE="/etc/bimems-install.conf"
 
 DOMAIN=""
 EMAIL=""
@@ -53,15 +57,19 @@ usage() {
   cat <<'EOF'
 Usage: sudo bash install.sh [options]
 
-Source selection (default: this folder if it contains package.json,
-otherwise a tarball from GitHub):
+Source selection:
+
+  First run   Downloads the branch from GitHub, unless this folder already
+              contains the project (then the folder is used as-is).
+  Re-run      Always downloads the branch again and replaces the app folder,
+              keeping the database and SESSION_SECRET. This is how you update;
+              no options are needed because settings are remembered.
 
   --source PATH         Install from a local copy of the project
   --repo OWNER/NAME     GitHub repository (default: hahacrunchyrollls/System)
   --branch NAME         Git branch or tag (default: main)
   --token TOKEN         GitHub token, for a private repository
-  --from-repo           Always download from GitHub, even if this folder
-                        contains the project
+  --from-repo           Always download from GitHub, even on the first run
 
 Where things go:
 
@@ -74,6 +82,7 @@ Web server:
 
   --domain DOMAIN       Domain name for nginx + Let's Encrypt
   --email ADDRESS       Address for Let's Encrypt expiry notices
+  --tls                 Re-enable the certificate if it was turned off
   --no-tls              Configure nginx only, no certificate
   --no-nginx            Skip nginx entirely (bring your own reverse proxy)
 
@@ -102,6 +111,7 @@ parse_args() {
       --domain)     DOMAIN="${2:?--domain needs a hostname}"; shift 2 ;;
       --email)      EMAIL="${2:?--email needs an address}"; shift 2 ;;
       --node-major) NODE_MAJOR="${2:?--node-major needs a number}"; shift 2 ;;
+      --tls)        DO_TLS=1; shift ;;
       --no-tls)     DO_TLS=0; shift ;;
       --no-nginx)   DO_NGINX=0; DO_TLS=0; shift ;;
       --from-repo)  FORCE_DOWNLOAD=1; shift ;;
@@ -136,6 +146,63 @@ detect_os() {
   if [[ "${VERSION_ID:-}" != "13" ]]; then
     warn "written for Debian 13; ${VERSION_ID:-unknown} may need adjustments"
   fi
+}
+
+# True when a previous run left an application tree in place.
+is_existing_install() {
+  [[ -f "${APP_DIR}/package.json" && -f "${APP_DIR}/src/lib/db.ts" ]]
+}
+
+load_state() {
+  [[ -f "$STATE_FILE" ]] || return 0
+  # shellcheck disable=SC1090
+  . "$STATE_FILE"
+  if [[ -n "${STATE_DOMAIN:-}" ]]; then
+    DOMAIN="$STATE_DOMAIN"
+  fi
+  if [[ -n "${STATE_EMAIL:-}" ]]; then
+    EMAIL="$STATE_EMAIL"
+  fi
+  if [[ -n "${STATE_PORT:-}" ]]; then
+    APP_PORT="$STATE_PORT"
+  fi
+  if [[ -n "${STATE_BRANCH:-}" ]]; then
+    BRANCH="$STATE_BRANCH"
+  fi
+  if [[ -n "${STATE_APP_DIR:-}" ]]; then
+    APP_DIR="$STATE_APP_DIR"
+  fi
+  if [[ -n "${STATE_DB_DIR:-}" ]]; then
+    DB_DIR="$STATE_DB_DIR"
+  fi
+  if [[ -n "${STATE_USER:-}" ]]; then
+    APP_USER="$STATE_USER"
+  fi
+  if [[ -n "${STATE_TLS:-}" ]]; then
+    DO_TLS="$STATE_TLS"
+  fi
+  if [[ -n "${STATE_NGINX:-}" ]]; then
+    DO_NGINX="$STATE_NGINX"
+  fi
+  info "reusing settings from ${STATE_FILE}"
+}
+
+save_state() {
+  log "Saving settings to ${STATE_FILE}"
+  ( umask 077; cat > "$STATE_FILE" <<EOF
+# Written by install.sh — read on every re-run so updates need no options.
+STATE_DOMAIN='${DOMAIN}'
+STATE_EMAIL='${EMAIL}'
+STATE_PORT='${APP_PORT}'
+STATE_BRANCH='${BRANCH}'
+STATE_APP_DIR='${APP_DIR}'
+STATE_DB_DIR='${DB_DIR}'
+STATE_USER='${APP_USER}'
+STATE_TLS='${DO_TLS}'
+STATE_NGINX='${DO_NGINX}'
+EOF
+  )
+  chmod 600 "$STATE_FILE"
 }
 
 resolve_answers() {
@@ -210,6 +277,27 @@ copy_tree() {
       -cf - . | tar -C "$to" -xf -
 }
 
+# Replace the application tree with a fresh copy of the source.
+# Only code is swapped: node_modules/.next/data/.git are never copied, and the
+# live database lives outside APP_DIR, so nothing user-generated is touched.
+replace_app_tree() {
+  local stage="$1"
+  if [[ "$stage" == "$APP_DIR" ]]; then
+    info "project already lives in ${APP_DIR}; rebuilding it there"
+    return 0
+  fi
+
+  log "Replacing the application in ${APP_DIR}"
+  mkdir -p "$APP_DIR"
+  # Clear the previous code so files deleted upstream really disappear.
+  # node_modules/.next/data are kept here: data never belongs inside APP_DIR
+  # anyway, and npm ci rebuilds node_modules to match the new lock file.
+  find "$APP_DIR" -mindepth 1 -maxdepth 1 \
+       ! -name node_modules ! -name .next ! -name data \
+       -exec rm -rf {} +
+  copy_tree "$stage" "$APP_DIR"
+}
+
 download_from_github() {
   command -v curl >/dev/null 2>&1 || die "curl is required to download the project"
   local url="https://api.github.com/repos/${REPO}/tarball/${BRANCH}"
@@ -231,30 +319,64 @@ download_from_github() {
   rm -f /tmp/bimems-src.tar.gz
 }
 
-fetch_source() {
+# Local copy used when the source is a folder rather than GitHub.
+fetch_local_source() {
   local stage=""
-
   if [[ -n "$SOURCE" ]]; then
     [[ -d "$SOURCE" ]] || die "--source '$SOURCE' is not a directory"
     [[ -f "$SOURCE/package.json" ]] || die "--source '$SOURCE' has no package.json"
     stage="$(cd "$SOURCE" && pwd)"
-  elif [[ $FORCE_DOWNLOAD -eq 0 && -f "$SCRIPT_DIR/package.json" ]]; then
+    info "using the local copy: ${stage}"
+  elif [[ -f "$SCRIPT_DIR/package.json" ]]; then
     stage="$SCRIPT_DIR"
-    info "using the project bundled with this script: $stage"
+    info "using the project bundled with this script: ${stage}"
   else
-    download_from_github
-    stage="$STAGING_DIR"
+    die "no local project found; run without an existing install or pass --source PATH"
   fi
 
-  if [[ "$stage" == "$APP_DIR" ]]; then
-    info "project already lives in ${APP_DIR}; building it there"
-  else
-    log "Deploying project to ${APP_DIR}"
-    copy_tree "$stage" "$APP_DIR"
-  fi
-
+  replace_app_tree "$stage"
   [[ -f "$APP_DIR/package.json" ]] || die "${APP_DIR}/package.json is missing after copy"
   [[ -f "$APP_DIR/src/lib/db.ts" ]] || die "${APP_DIR} does not look like the BIMEMS project"
+}
+
+# Keep the previous code (without node_modules/.next/data) so a failed update
+# can be rolled back instead of leaving the server on a broken build.
+backup_app_tree() {
+  [[ $IS_EXISTING -eq 1 ]] || return 0
+  log "Saving the current code to ${BACKUP_DIR} in case the update fails"
+  rm -rf "$BACKUP_DIR"
+  mkdir -p "$BACKUP_DIR"
+  tar -C "$APP_DIR" \
+      --exclude=node_modules --exclude=.next --exclude=data --exclude=.git \
+      -cf - . | tar -C "$BACKUP_DIR" -xf -
+}
+
+restore_app_tree() {
+  [[ -d "$BACKUP_DIR" && -f "$BACKUP_DIR/package.json" ]] || return 1
+  warn "restoring the previous code from ${BACKUP_DIR}"
+  find "$APP_DIR" -mindepth 1 -maxdepth 1 \
+       ! -name node_modules ! -name .next ! -name data \
+       -exec rm -rf {} +
+  tar -C "$BACKUP_DIR" -cf - . | tar -C "$APP_DIR" -xf -
+  return 0
+}
+
+# Called when the new code fails to build: put the old code back, rebuild it
+# and start the service again so the site keeps running on the last good version.
+rollback() {
+  if ! restore_app_tree; then
+    warn "no backup to restore; the service stays stopped"
+    return 1
+  fi
+
+  log "Rebuilding the previous version"
+  if install_deps && build_app; then
+    start_service && info "the previous version is running again"
+    return 0
+  fi
+
+  warn "the previous version also failed to build; the service stays stopped"
+  return 1
 }
 
 # ---------------------------------------------------------------------------
@@ -491,23 +613,14 @@ summary() {
 
   Sign in as admin / Admin@123 (change it from User Accounts).
 
-  To update: upload a newer copy of this script and re-run it. The code is
-  replaced and rebuilt; ${DB_DIR}/buildcore.db and SESSION_SECRET are kept.
+  To update: just re-run this script. It downloads ${REPO}@${BRANCH} again,
+  replaces the code in ${APP_DIR} and rebuilds; the database at
+  ${DB_DIR}/buildcore.db and SESSION_SECRET are kept.
 EOF
 }
 
 # ---------------------------------------------------------------------------
-main() {
-  parse_args "$@"
-  require_root
-  detect_os
-  resolve_answers
-
-  stop_service
-  install_packages
-  ensure_node
-  fetch_source
-  ensure_user
+build_and_install() {
   install_deps
   build_app
   write_env_file
@@ -516,6 +629,60 @@ main() {
     write_nginx
     open_firewall
   fi
+  save_state
+}
+
+main() {
+  # Settings from the previous run are applied first, so any option given on
+  # the command line still wins (e.g. --port 4000 overrides the saved port).
+  load_state
+  parse_args "$@"
+  require_root
+  detect_os
+
+  if is_existing_install; then
+    IS_EXISTING=1
+  fi
+
+  resolve_answers
+
+  if [[ $IS_EXISTING -eq 1 ]]; then
+    log "Updating the existing installation in ${APP_DIR}"
+    info "the database in ${DB_DIR} and SESSION_SECRET are kept"
+    # An update never silently switches source: without --source the branch
+    # is downloaded again, so re-running really installs the latest code.
+    if [[ -n "$SOURCE" ]]; then
+      info "using --source ${SOURCE} instead of GitHub"
+    fi
+  fi
+
+  # Download first, with the old service still running, so a network failure
+  # aborts the update before the site goes down.
+  install_packages
+  ensure_node
+
+  local download_first=0
+  if [[ -z "$SOURCE" && ( $IS_EXISTING -eq 1 || $FORCE_DOWNLOAD -eq 1 || ! -f "$SCRIPT_DIR/package.json" ) ]]; then
+    download_first=1
+    download_from_github
+  fi
+
+  backup_app_tree
+  stop_service
+
+  if [[ $download_first -eq 1 ]]; then
+    replace_app_tree "$STAGING_DIR"
+  else
+    fetch_local_source
+  fi
+  ensure_user
+
+  if ! build_and_install; then
+    warn "the update failed to build"
+    rollback || true
+    die "update aborted. The database and SESSION_SECRET were not touched."
+  fi
+
   start_service
   enable_tls
   summary

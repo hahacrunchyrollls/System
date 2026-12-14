@@ -30,14 +30,27 @@ Requires **Node.js 20 or later** (the project was developed on Node 24).
 ### One-shot installer (`install.sh`)
 
 `install.sh` installs Node.js, nginx, the systemd service and a Let's Encrypt
-certificate, then builds and starts the app. It is safe to re-run: the code is
-refreshed and rebuilt, while the database and the session secret are kept.
+certificate, then builds and starts the app.
 
-It installs from whichever of these applies:
+**Updating is just a re-run.** Once the app is installed, running the script
+again downloads `hahacrunchyrollls/System@main` from GitHub and replaces the
+code in `/opt/bimems`, then rebuilds and restarts the service. The database at
+`/var/lib/bimems/buildcore.db` and the `SESSION_SECRET` are kept, and the
+settings from the first run (domain, port, branch) are remembered, so no
+options are needed. If the new code fails to build, the previous version is
+restored and started again.
+
+```bash
+sudo bash install.sh          # update to the latest main
+```
+
+The first run installs from whichever of these applies:
 
 1. `--source PATH` — a folder you upload yourself;
 2. otherwise, the folder the script sits in, if it contains `package.json`;
 3. otherwise, a tarball from GitHub (`--from-repo` forces this).
+
+A re-run skips (2) and always pulls from GitHub unless `--source` is given.
 
 From Windows (PowerShell):
 
