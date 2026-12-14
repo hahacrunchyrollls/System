@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useState } from "react";
 import { loginAction } from "@/app/actions/auth";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -93,14 +92,8 @@ export function LoginForm() {
         Sign in
       </SubmitButton>
 
-      <p className="text-center text-sm text-stone-500">
-        Don&apos;t have an account?{" "}
-        <Link
-          href="/register"
-          className="font-semibold text-indigo-700 hover:text-indigo-600"
-        >
-          Sign up
-        </Link>
+      <p className="text-center text-xs text-stone-400">
+        Accounts are created by the system administrator.
       </p>
     </form>
   );

@@ -126,6 +126,9 @@ Environment variables in either dashboard:
 | --- | --- |
 | `SUPABASE_DB_URL` | Supabase connection string — use the **transaction pooler (port 6543)** on serverless hosts |
 | `SESSION_SECRET` | long random string (`openssl rand -hex 32`) |
+| `ADMIN_USERNAME` | administrator username (no public sign-up) |
+| `ADMIN_PASSWORD` | administrator password |
+| `ADMIN_NAME` | optional display name |
 | `SUPABASE_POOL_MAX` | optional; set `1` on Vercel so each function holds one connection |
 
 Apply `supabase/schema.sql` once (and any file under `supabase/migrations/`)
@@ -180,15 +183,16 @@ pass/fail summary. Results are recorded in `TESTING.md` after the checks are run
 | Customer Service User | `service` | `Service@123` |
 | Management User | `manager` | `Manager@123` |
 
-Registration is also fully functional (`/register`). Administrator accounts are created by an
-existing administrator in **User Accounts**; self-registration offers all non-administrator roles
-for demonstration purposes only.
+Public sign-up is disabled: only an administrator can create accounts, from
+**User Accounts**, where the role is chosen. The administrator itself is
+bootstrapped from `ADMIN_USERNAME` / `ADMIN_PASSWORD` (and optional
+`ADMIN_NAME`) in the environment, so a fresh deployment has exactly one way in.
 
 ## Implementation coverage (per project directive)
 
 | Feature | Module | Coverage |
 | --- | --- | --- |
-| F-001 User Account and Access Management | Login / Register / User Accounts | **Fully functional** — registration, login, logout, role-based navigation and server-side authorization |
+| F-001 User Account and Access Management | Login / User Accounts | **Fully functional** — env-bootstrapped administrator, admin-created accounts with roles, login, logout and server-side authorization |
 | F-002 Customer and Material Order Management | Orders | Interactive, persisted to Supabase |
 | F-003 Inventory and Warehouse Management | Inventory | **Fully functional CRUD** — create, read, update, delete/deactivate with validation |
 | F-004 Procurement and Supplier Management | Procurement | Interactive, persisted |
@@ -235,7 +239,7 @@ src/
       finance/             revenue, pipeline, valuation, channel mix
       users/               administrator account management
     actions/               server actions (validation + authorization + Supabase)
-    login/ register/       authentication screens
+    login/                 sign-in screen
   components/              UI kit, icons, sidebar, auth shell
   lib/
     db.ts                  connection, demo seed (components, variants, BOM)

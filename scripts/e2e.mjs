@@ -13,7 +13,25 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
+// Load .env.local so the admin credentials used by the tests match the app.
+for (const file of [".env.local", ".env"]) {
+  try {
+    for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+      const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
+      if (match && process.env[match[1]] === undefined) {
+        process.env[match[1]] = match[2];
+      }
+    }
+  } catch {
+    // No env file in this checkout.
+  }
+}
+
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+// The administrator comes from the environment; public sign-up is disabled.
+const ADMIN_USER = process.env.ADMIN_USERNAME ?? "admin";
+const ADMIN_PASS = process.env.ADMIN_PASSWORD ?? "Admin@123";
+const ADMIN_FIRST = (process.env.ADMIN_NAME ?? "Ana Reyes").split(/\s+/)[0];
 const ARTIFACTS = path.join(process.cwd(), "artifacts");
 const RUN_SUFFIX = String(Date.now()).slice(-5);
 const TEST_CODE = `MAT-T${RUN_SUFFIX}`;
@@ -125,48 +143,13 @@ const browser = await launchBrowser();
   const page = await context.newPage();
   page.setDefaultNavigationTimeout(90000);
   await nav(page, `${BASE}/login`, { waitUntil: "domcontentloaded" });
-  await nav(page, `${BASE}/register`, { waitUntil: "domcontentloaded" });
   await context.close();
 }
 
-// TC-001 — registration with valid details
-await runTest(
-  browser,
-  "TC-001",
-  "Registration with valid details",
-  async (page) => {
-    const username = `tuser${String(Date.now()).slice(-6)}`;    await nav(page, `${BASE}/register`, {
-      waitUntil: "domcontentloaded",
-      timeout: 60000,
-    });
-    await page.fill("#fullName", "Test User");
-    await page.fill("#username", username);
-    await page.selectOption("#role", "sales");
-    await page.fill("#password", "Test@123");
-    await page.fill("#confirmPassword", "Test@123");
-    await page.getByRole("button", { name: "Create account" }).click();
-    await page.waitForURL("**/dashboard", { timeout: 60000 });
-    await waitForText(page, "Good day, Test");
-  },
-);
-
-// TC-002 — registration with required fields blank
-await runTest(
-  browser,
-  "TC-002",
-  "Registration with blank required fields",
-  async (page) => {
-    await nav(page, `${BASE}/register`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "Create account" }).click();
-    await waitForText(page, "Please correct the highlighted fields.");
-    await waitForText(page, "Full name is required.");
-  },
-);
-
 // TC-003 — login with valid credentials
 await runTest(browser, "TC-003", "Login with valid credentials", async (page) => {
-  await login(page, "admin", "Admin@123");
-  await waitForText(page, "Good day, Ana");
+  await login(page, ADMIN_USER, ADMIN_PASS);
+  await waitForText(page, `Good day, ${ADMIN_FIRST}`);
 });
 
 // TC-004 — login with incorrect credentials
@@ -176,7 +159,7 @@ await runTest(
   "Login with incorrect credentials",
   async (page) => {
     await nav(page, `${BASE}/login`, { waitUntil: "domcontentloaded" });
-    await page.fill("#username", "admin");
+    await page.fill("#username", ADMIN_USER);
     await page.fill("#password", "WrongPass1");
     await page.getByRole("button", { name: "Sign in" }).click();
     await waitForText(page, "Invalid username or password");
@@ -192,7 +175,7 @@ await runTest(browser, "TC-005", "Login with blank fields", async (page) => {
 
 // TC-006 — logout
 await runTest(browser, "TC-006", "Logout ends the session", async (page) => {
-  await login(page, "admin", "Admin@123");
+  await login(page, ADMIN_USER, ADMIN_PASS);
   await page.getByRole("button", { name: "Sign out" }).first().click();
   await page.waitForURL("**/login", { timeout: 60000 });
   await waitForText(page, "Welcome back");
@@ -265,7 +248,7 @@ await runTest(
 
 // TC-011 — module navigation
 await runTest(browser, "TC-011", "Open each module from the dashboard", async (page) => {
-  await login(page, "admin", "Admin@123");
+  await login(page, ADMIN_USER, ADMIN_PASS);
   const modules = [
     ["/orders", "Customer furniture orders"],
     ["/customers", "Customer profiles"],

@@ -18,8 +18,6 @@ test cases below, and writes screenshots plus `artifacts/results.json`.
 
 | Test ID | Feature | Test scenario | Expected result | Actual result | Pass / Fail | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| TC-001 | Registration | Submit valid required user details | User account is saved and the user reaches the dashboard | Pending execution | Pending | `artifacts/tc-001.png` |
-| TC-002 | Registration | Submit with required fields blank | System prevents saving and identifies required fields | Pending execution | Pending | `artifacts/tc-002.png` |
 | TC-003 | Login | Enter valid registered credentials | User is authenticated and redirected to the dashboard | Pending execution | Pending | `artifacts/tc-003.png` |
 | TC-004 | Login | Enter incorrect username/password | Access is denied with an understandable error | Pending execution | Pending | `artifacts/tc-004.png` |
 | TC-005 | Login | Leave username and password blank | Validation message appears; no authentication | Pending execution | Pending | `artifacts/tc-005.png` |

@@ -33,6 +33,9 @@ DEFAULT_BRANCH="main"
 REPO="$DEFAULT_REPO"
 BRANCH="$DEFAULT_BRANCH"
 SUPABASE_DB_URL="${SUPABASE_DB_URL:-}"
+ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
+ADMIN_NAME="${ADMIN_NAME:-System Administrator}"
 TOKEN="${GITHUB_TOKEN:-}"
 SOURCE=""
 FORCE_DOWNLOAD=0
@@ -82,6 +85,9 @@ Where things go:
   --port PORT           Internal port for next start (default: 3000)
   --supabase-db-url URL Postgres connection string from Supabase; asked for
                         on a fresh install and reused on every update
+  --admin-user NAME     Administrator username (default: admin)
+  --admin-password PW   Administrator password (generated when omitted)
+  --admin-name NAME     Administrator display name
 
 Web server:
 
@@ -113,6 +119,9 @@ parse_args() {
       --user)       APP_USER="${2:?--user needs a name}"; shift 2 ;;
       --app-dir)    APP_DIR="${2:?--app-dir needs a path}"; shift 2 ;;
       --supabase-db-url) SUPABASE_DB_URL="${2:?--supabase-db-url needs a value}"; shift 2 ;;
+      --admin-user)     ADMIN_USERNAME="${2:?--admin-user needs a value}"; shift 2 ;;
+      --admin-password) ADMIN_PASSWORD="${2:?--admin-password needs a value}"; shift 2 ;;
+      --admin-name)     ADMIN_NAME="${2:?--admin-name needs a value}"; shift 2 ;;
       --port)       APP_PORT="${2:?--port needs a number}"; shift 2 ;;
       --domain)     DOMAIN="${2:?--domain needs a hostname}"; shift 2 ;;
       --email)      EMAIL="${2:?--email needs an address}"; shift 2 ;;
@@ -486,9 +495,22 @@ build_app() {
 write_env_file() {
   local existing_secret="" secret="" existing_db=""
 
+  local existing_admin_user="" existing_admin_pass="" existing_admin_name=""
   if [[ -f "$ENV_FILE" ]]; then
     existing_secret="$(grep -m1 '^SESSION_SECRET=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)"
     existing_db="$(grep -m1 '^SUPABASE_DB_URL=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)"
+    existing_admin_user="$(grep -m1 '^ADMIN_USERNAME=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)"
+    existing_admin_pass="$(grep -m1 '^ADMIN_PASSWORD=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)"
+    existing_admin_name="$(grep -m1 '^ADMIN_NAME=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)"
+  fi
+
+  # The administrator exists only in the environment; keep a previous value so a
+  # re-run never locks the operator out.
+  ADMIN_USERNAME="${ADMIN_USERNAME:-${existing_admin_user:-admin}}"
+  ADMIN_NAME="${ADMIN_NAME:-${existing_admin_name:-System Administrator}}"
+  if [[ -z "$ADMIN_PASSWORD" ]]; then
+    ADMIN_PASSWORD="${existing_admin_pass:-$(openssl rand -hex 12)}"
+    ADMIN_PASSWORD_GENERATED=1
   fi
   secret="${existing_secret:-$(openssl rand -hex 32)}"
   ENV_SESSION_SECRET="$secret"
@@ -505,6 +527,9 @@ write_env_file() {
 NODE_ENV=production
 SESSION_SECRET=${secret}
 SUPABASE_DB_URL=${SUPABASE_DB_URL}
+ADMIN_USERNAME=${ADMIN_USERNAME}
+ADMIN_PASSWORD=${ADMIN_PASSWORD}
+ADMIN_NAME=${ADMIN_NAME}
 EOF
   )
   chmod 600 "$ENV_FILE"
@@ -703,7 +728,8 @@ summary() {
   Service       systemctl status ${SERVICE_NAME}
   Logs          journalctl -u ${SERVICE_NAME} -f
 
-  Sign in as admin / Admin@123 (change it from User Accounts).
+  Sign in as ${ADMIN_USERNAME} (password in ${ENV_FILE}).
+  Public sign-up is disabled; create other accounts from User Accounts.
 
   To update: just re-run this script. It downloads ${REPO}@${BRANCH} again,
   replaces the code in ${APP_DIR} and rebuilds. The Supabase database and

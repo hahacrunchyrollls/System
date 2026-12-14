@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { hashPassword } from "./password";
+import { hashPassword, verifyPassword } from "./password";
 
 /**
  * Supabase (Postgres) access.
@@ -67,6 +67,23 @@ export function getDb(): Sql {
   return sql;
 }
 
+/**
+ * The administrator account comes from the environment, not from the seed:
+ * there is no public registration, so ADMIN_USERNAME / ADMIN_PASSWORD are the
+ * only way in on a fresh deployment.
+ */
+function adminCredentials(): {
+  username: string;
+  password: string;
+  name: string;
+} | null {
+  const username = process.env.ADMIN_USERNAME?.trim();
+  const password = process.env.ADMIN_PASSWORD ?? "";
+  if (!username || !password) return null;
+  const name = process.env.ADMIN_NAME?.trim() || "System Administrator";
+  return { username, password, name };
+}
+
 function isoDate(offsetDays = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
@@ -91,8 +108,19 @@ export async function seedIfEmpty(sql: Sql): Promise<void> {
     if (count > 0) return;
 
     // ---------------------------------------------------------------- users
+    const admin = adminCredentials();
+    if (!admin) {
+      throw new Error(
+        "ADMIN_USERNAME and ADMIN_PASSWORD must be set: there is no public " +
+          "registration, so the administrator account is created from them.",
+      );
+    }
+    await tx`
+      insert into users (full_name, username, password_hash, role)
+      values (${admin.name}, ${admin.username}, ${hashPassword(admin.password)}, 'administrator')
+    `;
+
     const users: Array<[string, string, string, string]> = [
-      ["Ana Reyes", "admin", "Admin@123", "administrator"],
       ["Marco Dela Cruz", "sales", "Sales@123", "sales"],
       ["Liza Santos", "warehouse", "Warehouse@123", "warehouse"],
       ["Paolo Garcia", "procurement", "Procurement@123", "procurement"],
@@ -595,14 +623,70 @@ export async function seedIfEmpty(sql: Sql): Promise<void> {
 }
 
 /**
- * Called by layouts and actions that need to be sure the demo rows exist.
- * Safe to call repeatedly; the insert only happens on an empty database.
+ * Keep the environment administrator in place even when the database already
+ * has data: create it if missing, restore its role/status, and reset the
+ * password when the env value no longer matches. This makes the env the source
+ * of truth without touching the other accounts.
+ */
+export async function ensureAdminAccount(sql: Sql): Promise<void> {
+  const admin = adminCredentials();
+  if (!admin) {
+    // No env credentials. That is only fatal when there is no administrator at
+    // all; an existing deployment keeps working until the variables are added.
+    const [{ count }] = await sql<[{ count: number }]>`
+      select count(*)::int as count from users
+      where role = 'administrator' and status = 'active'
+    `;
+    if (count > 0) return;
+    throw new Error(
+      "ADMIN_USERNAME and ADMIN_PASSWORD must be set: there is no public " +
+        "registration and no administrator account exists yet.",
+    );
+  }
+
+  await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext('coresync-admin-sync'))`;
+    const [existing] = await tx<
+      [{ user_id: number; password_hash: string; role: string; status: string }?]
+    >`
+      select user_id, password_hash, role, status
+      from users where lower(username) = lower(${admin.username})
+    `;
+
+    if (!existing) {
+      await tx`
+        insert into users (full_name, username, password_hash, role)
+        values (${admin.name}, ${admin.username}, ${hashPassword(admin.password)}, 'administrator')
+      `;
+      return;
+    }
+
+    const passwordMatches = verifyPassword(admin.password, existing.password_hash);
+    if (!passwordMatches || existing.role !== "administrator" || existing.status !== "active") {
+      await tx`
+        update users
+        set password_hash = ${passwordMatches ? existing.password_hash : hashPassword(admin.password)},
+            role = 'administrator',
+            status = 'active',
+            full_name = ${admin.name}
+        where user_id = ${existing.user_id}
+      `;
+    }
+  });
+}
+
+/**
+ * Called by layouts and actions that need the demo rows and the admin account.
+ * Safe to call repeatedly; the seed only inserts into an empty database.
  */
 let seeded: Promise<void> | null = null;
 export function ensureSeeded(): Promise<void> {
   if (!seeded) {
     const sql = getDb();
-    seeded = seedIfEmpty(sql).catch((error) => {
+    seeded = (async () => {
+      await seedIfEmpty(sql);
+      await ensureAdminAccount(sql);
+    })().catch((error) => {
       seeded = null;
       throw error;
     });

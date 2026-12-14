@@ -40,7 +40,7 @@ export function UsersManager({ users }: { users: UserRow[] }) {
           <div>
             <h2 className="text-sm font-bold text-stone-800">Accounts</h2>
             <p className="text-xs text-stone-500">
-              Registration, role assignment and account status
+              Administrator-created accounts, role assignment and account status
             </p>
           </div>
           <button
