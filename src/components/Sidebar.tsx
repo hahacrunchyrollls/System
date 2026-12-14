@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { logoutAction } from "@/app/actions/auth";
-import { Avatar } from "@/components/Avatar";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Icon, type IconName } from "@/components/icons";
 import { canView, ROLE_LABELS, type ModuleKey, type Role } from "@/lib/roles";
@@ -77,7 +76,15 @@ function UserCard({ user }: { user: SessionUser }) {
   return (
     <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.09] to-white/[0.02] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
       <div className="flex items-center gap-3">
-        <Avatar name={user.full_name} size={40} online />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/profile-40.png"
+          alt="Profile"
+          width={40}
+          height={40}
+          className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-white/10"
+          draggable={false}
+        />
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-semibold text-white">
             {user.full_name}
