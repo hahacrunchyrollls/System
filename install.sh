@@ -37,6 +37,7 @@ TOKEN="${GITHUB_TOKEN:-}"
 SOURCE=""
 FORCE_DOWNLOAD=0
 IS_EXISTING=0
+STATE_LOADED=0
 STATE_FILE="/etc/bimems-install.conf"
 
 DOMAIN=""
@@ -63,7 +64,10 @@ Source selection:
               contains the project (then the folder is used as-is).
   Re-run      Always downloads the branch again and replaces the app folder,
               keeping the database and SESSION_SECRET. This is how you update;
-              no options are needed because settings are remembered.
+              no options are needed because settings are remembered. An update
+              never prompts: the domain and certificate of the working install
+              are reused, and recovered from nginx/certbot if the saved
+              settings file is ever missing.
 
   --source PATH         Install from a local copy of the project
   --repo OWNER/NAME     GitHub repository (default: hahacrunchyrollls/System)
@@ -85,6 +89,7 @@ Web server:
   --tls                 Re-enable the certificate if it was turned off
   --no-tls              Configure nginx only, no certificate
   --no-nginx            Skip nginx entirely (bring your own reverse proxy)
+                        (only a fresh install prompts for a domain)
 
 Other:
 
@@ -184,7 +189,39 @@ load_state() {
   if [[ -n "${STATE_NGINX:-}" ]]; then
     DO_NGINX="$STATE_NGINX"
   fi
+  STATE_LOADED=1
   info "reusing settings from ${STATE_FILE}"
+}
+
+# On an update the saved file is normally enough. If it is missing but the
+# site is already deployed, rebuild the answers from what is on the server so
+# a re-run neither asks again nor drops the domain and certificate it already
+# has. Without this a lost state file would leave the installer with no domain
+# and disable TLS on a working site.
+recover_settings_from_server() {
+  [[ $IS_EXISTING -eq 1 && $STATE_LOADED -eq 0 ]] || return 0
+
+  local site="/etc/nginx/sites-available/${SERVICE_NAME}"
+  local found=""
+  if [[ -f "$site" ]]; then
+    found="$(awk '$1 == "server_name" { gsub(/;/, "", $2); if ($2 != "_" && $2 != "") { print $2; exit } }' "$site")"
+  fi
+  if [[ -z "$found" ]]; then
+    found="$(certbot certificates 2>/dev/null | sed -n 's/.*Domains: *//p' | awk '{print $1}' | head -n1)"
+  fi
+  [[ -n "$found" ]] || return 0
+
+  DOMAIN="$found"
+  info "recovered the domain from the existing install: ${DOMAIN}"
+  if [[ -f "$ENV_FILE" ]]; then
+    if grep -q '^BUILDCORE_DB_PATH=' "$ENV_FILE" 2>/dev/null; then
+      info "database path kept from ${ENV_FILE}"
+    fi
+  fi
+  if [[ -d "/etc/letsencrypt/live/${DOMAIN}" ]]; then
+    DO_TLS=1
+    info "an existing certificate was found, TLS stays on"
+  fi
 }
 
 save_state() {
@@ -206,7 +243,9 @@ EOF
 }
 
 resolve_answers() {
-  if [[ -z "$DOMAIN" && $DO_NGINX -eq 1 ]]; then
+  # An update reuses the saved answers, so it never interrupts to ask again.
+  # Only a fresh install, or an explicit --domain, reaches these prompts.
+  if [[ -z "$DOMAIN" && $DO_NGINX -eq 1 && $IS_EXISTING -eq 0 ]]; then
     if [[ $ASSUME_YES -eq 0 && -t 0 ]]; then
       printf '\nDomain name for this app (blank = serve over plain HTTP): '
       read -r DOMAIN || true
@@ -216,7 +255,7 @@ resolve_answers() {
   if [[ -n "$DOMAIN" ]]; then
     [[ "$DOMAIN" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$ ]] \
       || die "'$DOMAIN' does not look like a hostname"
-    if [[ -z "$EMAIL" && $DO_TLS -eq 1 && $ASSUME_YES -eq 0 && -t 0 ]]; then
+    if [[ -z "$EMAIL" && $IS_EXISTING -eq 0 && $DO_TLS -eq 1 && $ASSUME_YES -eq 0 && -t 0 ]]; then
       printf "E-mail for Let's Encrypt notices: "
       read -r EMAIL || true
     fi
@@ -643,6 +682,11 @@ main() {
   if is_existing_install; then
     IS_EXISTING=1
   fi
+
+  # Fill in whatever the state file did not cover from the live deployment, so
+  # an update keeps its domain and certificate instead of asking or disabling
+  # TLS. Runs before the prompts, which skip entirely on an update.
+  recover_settings_from_server
 
   resolve_answers
 
