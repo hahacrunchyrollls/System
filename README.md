@@ -27,27 +27,51 @@ Requires **Node.js 20 or later** (the project was developed on Node 24).
 
 ## Deploy on Debian 13 (VPS)
 
-Copy the project to the server and run the deployer from the project folder:
+### One-shot installer (`install.sh`)
 
-```bash
-sudo bash deploy-debian13.sh
+`install.sh` installs Node.js, nginx, the systemd service and a Let's Encrypt
+certificate, then builds and starts the app. It is safe to re-run: the code is
+refreshed and rebuilt, while the database and the session secret are kept.
+
+It installs from whichever of these applies:
+
+1. `--source PATH` — a folder you upload yourself;
+2. otherwise, the folder the script sits in, if it contains `package.json`;
+3. otherwise, a tarball from GitHub (`--from-repo` forces this).
+
+From Windows (PowerShell):
+
+```powershell
+scp .\install.sh .\package.json .\package-lock.json root@YOUR_VPS_IP:/opt/bimems/
+scp -r .\src .\public .\next.config.ts .\tsconfig.json .\postcss.config.mjs `
+       .\next-env.d.ts root@YOUR_VPS_IP:/opt/bimems/
+ssh root@YOUR_VPS_IP
+bash /opt/bimems/install.sh --domain app.example.com --email you@example.com
 ```
 
-The script asks for the domain and ACME email, installs Node.js, Nginx and a systemd
-service, builds the app, and issues a **Let's Encrypt certificate with acme.sh**
-(auto-renewal included). The app runs at `/opt/bimems`, its database at
-`/var/lib/bimems/buildcore.db`, and the environment file at `/etc/bimems.env`.
+Do not upload `node_modules/`, `.next/` or `data/` — `better-sqlite3` must be
+compiled on the server, and a fresh database is seeded on first launch.
 
-It can also run from `/` when the app folder is `/System-Project`:
+It prompts for the domain if `--domain` is omitted. The app is served from
+`/opt/bimems`, its database lives at `/var/lib/bimems/buildcore.db`, and the
+environment file at `/etc/bimems.env`.
+
+Common options:
 
 ```bash
-sudo bash /deploy-debian13.sh
+sudo bash install.sh --domain app.example.com --email you@example.com -y
+sudo bash install.sh --source /path/to/local/System-Project
+sudo bash install.sh --repo owner/name --branch main --token ghp_xxx
+sudo bash install.sh --no-tls            # nginx over HTTP only
+sudo bash install.sh --no-nginx          # app on 127.0.0.1 only
 ```
 
-Non-interactive:
+### Alternative deployer (`scripts/deploy-debian13.sh`)
+
+A thin wrapper that forwards every argument to the root `install.sh`:
 
 ```bash
-sudo bash deploy-debian13.sh --domain app.example.com --email you@example.com -y
+sudo bash scripts/deploy-debian13.sh --domain app.example.com
 ```
 
 Before running, point the domain's DNS A record at the server (DNS-only, not proxied)

@@ -1,0 +1,113 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import type { ReactNode } from "react";
+import { BrandLogo } from "@/components/BrandLogo";
+import { LoginArt } from "@/components/LoginArt";
+import { ThemeToggle } from "@/components/ThemeToggle";
+
+const ART_CANDIDATES: Array<{ file: string; type: string }> = [
+  { file: "public/login-art.png", type: "image/png" },
+  { file: "Build_Core_login.png", type: "image/png" },
+  { file: "Build_Core_login.jpg", type: "image/jpeg" },
+  { file: "Build_Core_login.jpeg", type: "image/jpeg" },
+  {
+    file: "C:\\Users\\jeric\\AppData\\Local\\Temp\\claude\\5364da50db9ed84b\\fa19d56f-3829-4abe-84bd-15a28de6aa37\\images\\9.png",
+    type: "image/png",
+  },
+];
+
+let cachedArtwork: string | null = null;
+
+/**
+ * Reads the sign-in illustration on the server and embeds it as a data URL, so
+ * the panel never renders a broken image and does not depend on client-side
+ * hydration. Falls back to the built-in SVG when the file is not available.
+ */
+async function getArtwork(): Promise<string | null> {
+  if (cachedArtwork) return cachedArtwork;
+
+  for (const candidate of ART_CANDIDATES) {
+    try {
+      const location = path.isAbsolute(candidate.file)
+        ? candidate.file
+        : path.join(process.cwd(), candidate.file);
+      const file = await readFile(location);
+      cachedArtwork = `data:${candidate.type};base64,${file.toString("base64")}`;
+      return cachedArtwork;
+    } catch {
+      // Try the next location.
+    }
+  }
+
+  return null;
+}
+
+function BrandLockup() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <BrandLogo size={38} />
+      <div className="leading-tight">
+        <p className="text-[17px] font-bold tracking-tight text-stone-900">
+          BuildCore
+        </p>
+        <p className="text-[10px] font-semibold tracking-[0.26em] text-amber-700">
+          BIMEMS
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export async function AuthShell({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+}) {
+  const artwork = await getArtwork();
+
+  return (
+    <div className="flex min-h-screen bg-white">
+      {/* Form panel */}
+      <div className="flex w-full flex-col lg:w-[52%]">
+        <header className="flex items-center justify-between gap-4 px-6 py-6 sm:px-10 lg:px-12 lg:py-8">
+          <BrandLockup />
+        </header>
+
+        <main className="flex flex-1 justify-center px-6 pb-16 sm:px-10 lg:px-12">
+          <div className="animate-rise w-full max-w-[420px] pt-2 lg:pt-12">
+            <h1 className="text-3xl font-bold tracking-tight text-stone-900">
+              {title}
+            </h1>
+            {subtitle ? (
+              <p className="mt-2 text-sm text-stone-500">{subtitle}</p>
+            ) : null}
+            <div className="mt-8">{children}</div>
+          </div>
+        </main>
+      </div>
+
+      {/* Illustration panel */}
+      <aside className="animate-art relative hidden w-[48%] overflow-hidden lg:block">
+        {artwork ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={artwork}
+            alt="BuildCore warehouse and equipment operations"
+            className="absolute inset-0 h-full w-full object-cover"
+            draggable={false}
+          />
+        ) : (
+          <LoginArt className="absolute inset-0 h-full w-full" />
+        )}
+      </aside>
+
+      <div className="fixed right-5 bottom-5 z-40 sm:right-6 sm:bottom-6">
+        <ThemeToggle tone="light" size="lg" />
+      </div>
+    </div>
+  );
+}
