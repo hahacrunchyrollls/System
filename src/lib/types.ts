@@ -19,6 +19,28 @@ export type Material = {
   location_code: string;
   facility_name: string;
   storage_area: string;
+  kind?: "product" | "component";
+  design?: string;
+  color?: string;
+  size?: string;
+  finish?: string;
+  reserved_quantity?: number;
+};
+
+export type Customer = {
+  customer_id: number;
+  customer_name: string;
+  contact_details: string;
+  customer_type: string;
+  email: string;
+  address: string;
+  status: string;
+};
+
+export type CustomerOption = {
+  customer_id: number;
+  customer_name: string;
+  customer_type: string;
 };
 
 export type Location = {
@@ -34,6 +56,7 @@ export type OrderRow = {
   order_date: string | Date;
   requested_delivery_date: string | Date;
   status: string;
+  channel: string;
   remarks: string;
   customer_name: string;
   item_count: number;

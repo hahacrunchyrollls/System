@@ -40,6 +40,12 @@ create table if not exists materials (
   reorder_level double precision not null default 0,
   location_id   integer not null references locations(location_id),
   status        text not null default 'active',
+  kind          text not null default 'component',
+  design        text not null default '',
+  color         text not null default '',
+  size          text not null default '',
+  finish        text not null default '',
+  reserved_quantity double precision not null default 0,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
 );
@@ -49,7 +55,10 @@ create table if not exists customers (
   customer_id     serial primary key,
   customer_name   text not null,
   contact_details text not null default '',
-  customer_type   text not null default ''
+  customer_type   text not null default '',
+  email           text not null default '',
+  address         text not null default '',
+  status          text not null default 'active'
 );
 
 create table if not exists orders (
@@ -59,6 +68,7 @@ create table if not exists orders (
   order_date              date not null,
   requested_delivery_date date not null,
   status                  text not null default 'pending',
+  channel                 text not null default 'showroom',
   remarks                 text not null default '',
   created_by              integer references users(user_id),
   created_at              timestamptz not null default now()
@@ -187,7 +197,17 @@ create table if not exists replacement_requests (
   created_at     timestamptz not null default now()
 );
 
+create table if not exists bom_items (
+  bom_item_id  serial primary key,
+  product_id   integer not null references materials(material_id) on delete cascade,
+  component_id integer not null references materials(material_id),
+  quantity     double precision not null check (quantity > 0),
+  unique (product_id, component_id)
+);
+
 create index if not exists idx_materials_status on materials(status);
+create index if not exists idx_materials_kind on materials(kind);
+create index if not exists idx_bom_product on bom_items(product_id);
 create index if not exists idx_orders_status on orders(status);
 create index if not exists idx_reservations_equipment on reservations(equipment_id);
 create index if not exists idx_maintenance_equipment on maintenance(equipment_id);

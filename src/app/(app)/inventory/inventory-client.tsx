@@ -182,6 +182,15 @@ export function InventoryManager({
                         <p className="text-xs text-stone-500">
                           {material.description}
                         </p>
+                        <p className="mt-0.5 text-[10px] text-stone-400">
+                          {material.kind === "product" ? "Finished good" : "Component"}
+                          {material.kind === "product" &&
+                          (material.design || material.color || material.size)
+                            ? ` · ${[material.design, material.color, material.size, material.finish]
+                                .filter(Boolean)
+                                .join(" · ")}`
+                            : ""}
+                        </p>
                       </td>
                       <td className="td text-xs">{material.category || "—"}</td>
                       <td className="td whitespace-nowrap">
@@ -192,6 +201,19 @@ export function InventoryManager({
                         >
                           {formatQty(material.quantity, material.unit)}
                         </span>
+                        <p className="mt-0.5 text-[10px] text-stone-400">
+                          {formatQty(
+                            Math.max(
+                              0,
+                              material.quantity - (material.reserved_quantity ?? 0),
+                            ),
+                            material.unit,
+                          )}{" "}
+                          available
+                          {material.reserved_quantity
+                            ? ` · ${formatQty(material.reserved_quantity, material.unit)} committed`
+                            : ""}
+                        </p>
                         {lowStock ? (
                           <span className="ml-2 inline-flex rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-700 uppercase">
                             Low

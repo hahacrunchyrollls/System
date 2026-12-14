@@ -209,7 +209,7 @@ await runTest(browser, "TC-007", "Add a valid material record", async (page) => 
   await page.fill("#unit", "piece");
   await page.fill("#quantity", "5");
   await page.fill("#reorderLevel", "1");
-  await page.selectOption("#locationId", "1");
+  await page.selectOption("#locationId", { index: 1 });
   await page.getByRole("button", { name: "Save material" }).click();
   await waitForText(page, "was saved");
   await page.locator("tr", { hasText: TEST_CODE }).first().waitFor();
@@ -224,7 +224,11 @@ await runTest(browser, "TC-008", "Update an existing material quantity", async (
   await page.fill("#quantity", "42");
   await page.getByRole("button", { name: "Save changes" }).click();
   await waitForText(page, "was updated");
-  await page.locator("tr", { hasText: TEST_CODE }).getByText("42 piece").waitFor();
+  await page
+    .locator("tr", { hasText: TEST_CODE })
+    .getByText("42 piece")
+    .first()
+    .waitFor();
 });
 
 // TC-009 — inventory delete/deactivate
@@ -251,7 +255,7 @@ await runTest(
     await page.fill("#itemCode", TEST_CODE);
     await page.fill("#description", "Negative test");
     await page.fill("#quantity", "-5");
-    await page.selectOption("#locationId", "1");
+    await page.selectOption("#locationId", { index: 1 });
     await page.getByRole("button", { name: "Save material" }).click();
     await waitForText(page, "Please correct the highlighted fields.");
     await waitForText(page, "Unit of measure is required.");
@@ -264,13 +268,15 @@ await runTest(browser, "TC-011", "Open each module from the dashboard", async (p
   await login(page, "admin", "Admin@123");
   const modules = [
     ["/orders", "Customer furniture orders"],
+    ["/customers", "Customer profiles"],
     ["/inventory", "Inventory & warehouse"],
     ["/procurement", "Procurement & suppliers"],
     ["/receiving", "Goods receiving & quality inspection"],
-    ["/rental", "Production equipment rental & reservations"],
+    ["/rental", "Dispatch & crew scheduling"],
     ["/maintenance", "Production equipment maintenance & condition"],
     ["/employees", "Employees & workshop assignment"],
     ["/service", "Customer service & replacements"],
+    ["/finance", "Financial accounting & cost control"],
     ["/users", "User accounts & roles"],
   ];
   for (const [route, heading] of modules) {

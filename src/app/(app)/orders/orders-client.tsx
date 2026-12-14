@@ -37,7 +37,25 @@ type MaterialOption = {
   unit: string;
   quantity: number;
   status: string;
+  design: string;
+  color: string;
+  size: string;
+  finish: string;
+  available: number;
 };
+
+const CHANNELS: Array<{ value: string; label: string }> = [
+  { value: "showroom", label: "Showroom" },
+  { value: "phone", label: "Telephone" },
+  { value: "social", label: "Social media" },
+  { value: "corporate", label: "Corporate account" },
+];
+
+function variantLabel(product: MaterialOption): string {
+  return [product.design, product.color, product.size, product.finish]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 type Line = { key: number; materialId: string; quantity: string };
 
@@ -180,11 +198,10 @@ export function OrdersManager({
                         <p className="font-mono text-xs font-semibold">
                           {order.order_code}
                         </p>
-                        {order.remarks ? (
-                          <p className="max-w-[200px] truncate text-[11px] text-stone-400">
-                            {order.remarks}
-                          </p>
-                        ) : null}
+                        <p className="max-w-[200px] truncate text-[11px] text-stone-400">
+                          <span className="capitalize">{order.channel}</span>
+                          {order.remarks ? ` · ${order.remarks}` : ""}
+                        </p>
                       </td>
                       <td className="td">{order.customer_name}</td>
                       <td className="td whitespace-nowrap">
@@ -252,10 +269,10 @@ export function OrdersManager({
                 </span>
                 <div>
                   <h2 className="text-base font-bold tracking-tight text-slate-900">
-                    New material order
+                    New customer order
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Select a customer, delivery date and at least one material line.
+                    Select a customer, channel, delivery date and at least one product variant.
                   </p>
                 </div>
               </div>
@@ -367,6 +384,21 @@ function OrderForm({
           ) : null}
         </div>
         <div>
+          <label htmlFor="channel" className="label">
+            Order channel *
+          </label>
+          <select id="channel" name="channel" className="input" defaultValue="showroom">
+            {CHANNELS.map((channel) => (
+              <option key={channel.value} value={channel.value}>
+                {channel.label}
+              </option>
+            ))}
+          </select>
+          {state.errors?.channel ? (
+            <p className="mt-1 text-[11px] text-red-600">{state.errors.channel}</p>
+          ) : null}
+        </div>
+        <div>
           <label htmlFor="deliveryDate" className="label">
             Requested delivery date *
           </label>
@@ -391,7 +423,7 @@ function OrderForm({
         <input
           id="remarks"
           name="remarks"
-          placeholder="e.g. Site B foundation materials"
+          placeholder="e.g. Lobby seating for the hotel project"
           className="input"
         />
         {state.errors?.remarks ? (
@@ -403,7 +435,7 @@ function OrderForm({
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <p className="text-[11px] font-bold tracking-wider text-slate-600 uppercase">
-              Material lines
+              Product lines
             </p>
             <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
               {lines.length}
@@ -423,7 +455,7 @@ function OrderForm({
             const exceedsStock =
               Boolean(selected) &&
               Number.isFinite(requested) &&
-              requested > (selected?.quantity ?? 0);
+              requested > (selected?.available ?? 0);
             return (
               <div
                 key={line.key}
@@ -440,28 +472,28 @@ function OrderForm({
                         updateLine(line.key, { materialId: event.target.value })
                       }
                       className="input"
-                      aria-label={`Material line ${index + 1}`}
+                      aria-label={`Product line ${index + 1}`}
                     >
-                      <option value="">Select a material</option>
+                      <option value="">Select a product variant</option>
                       {materials.map((material) => (
                         <option
                           key={material.material_id}
                           value={material.material_id}
                         >
-                          {material.item_code} — {material.description} (
-                          {formatQty(material.quantity, material.unit)} on hand)
+                          {material.item_code} — {material.description} ·{" "}
+                          {variantLabel(material)} ({material.available} ready to
+                          promise)
                         </option>
                       ))}
                     </select>
                     {selected ? (
                       <p className="mt-1 text-[10px] text-slate-500">
-                        On hand:{" "}
-                        <span className="font-semibold">
-                          {formatQty(selected.quantity, selected.unit)}
-                        </span>
+                        Variety: <span className="font-semibold">{variantLabel(selected)}</span>
+                        {" · "}ATP:{" "}
+                        <span className="font-semibold">{selected.available}</span>
                         {exceedsStock ? (
                           <span className="ml-1 font-semibold text-amber-700">
-                            · exceeds stock, replenishment may be needed
+                            · exceeds available-to-promise, confirm after replenishment
                           </span>
                         ) : null}
                       </p>
@@ -508,7 +540,7 @@ function OrderForm({
 
       <div className="flex flex-col-reverse items-stretch gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[11px] text-slate-400">
-          At least one material line with a quantity is required.
+          At least one product line with a quantity is required.
         </p>
         <div className="flex items-center justify-end gap-2">
           <button type="button" onClick={onCancel} className="btn btn-secondary">

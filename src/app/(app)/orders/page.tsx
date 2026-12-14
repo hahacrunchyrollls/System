@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DemoNotice, PageHeader } from "@/components/ui";
 import { requireModuleView } from "@/lib/auth";
+import { productAvailability } from "@/lib/atp";
 import { getDb } from "@/lib/db";
 import { canEdit } from "@/lib/roles";
 import type { OrderRow } from "@/lib/types";
@@ -14,7 +15,7 @@ export default async function OrdersPage() {
 
   const orders = await db<OrderRow[]>`
     select o.order_id, o.order_code, o.order_date, o.requested_delivery_date,
-           o.status, o.remarks, c.customer_name,
+           o.status, o.channel, o.remarks, c.customer_name,
            (select count(*) from order_items oi where oi.order_id = o.order_id)::int as item_count,
            (select coalesce(sum(oi.quantity), 0) from order_items oi where oi.order_id = o.order_id) as total_quantity
     from orders o
@@ -34,7 +35,7 @@ export default async function OrdersPage() {
     order by customer_name
   `;
 
-  const materials = await db<
+  const products = await db<
     Array<{
       material_id: number;
       item_code: string;
@@ -42,13 +43,25 @@ export default async function OrdersPage() {
       unit: string;
       quantity: number;
       status: string;
+      design: string;
+      color: string;
+      size: string;
+      finish: string;
     }>
   >`
-    select material_id, item_code, description, unit, quantity, status
+    select material_id, item_code, description, unit, quantity, status,
+           design, color, size, finish
     from materials
-    where status = 'active'
+    where status = 'active' and kind = 'product'
     order by item_code
   `;
+
+  // Live promise: complete kits available from uncommitted component stock.
+  const atp = await productAvailability(products.map((p) => p.material_id));
+  const materials = products.map((product) => ({
+    ...product,
+    available: atp.get(product.material_id) ?? 0,
+  }));
 
   return (
     <div className="animate-rise">
@@ -58,9 +71,10 @@ export default async function OrdersPage() {
       />
 
       <DemoNotice>
-        Orders are saved to the database and linked to inventory records. Stock
-        is checked on screen while encoding, but quantities are not deducted
-        automatically — prepare and release is a warehouse activity.
+        Every line is a finished-goods variant and is promised against the
+        uncommitted components of its bill of materials. Confirming an order
+        reserves those components; cancelling releases them, and delivering
+        issues the stock.
       </DemoNotice>
 
       <OrdersManager

@@ -18,6 +18,7 @@ const NAV: Array<{
 }> = [
   { key: "dashboard", href: "/dashboard", label: "Dashboard", icon: "dashboard" },
   { key: "orders", href: "/orders", label: "Orders", icon: "orders" },
+  { key: "customers", href: "/customers", label: "Customers", icon: "users" },
   { key: "inventory", href: "/inventory", label: "Inventory", icon: "inventory" },
   {
     key: "procurement",
@@ -31,7 +32,7 @@ const NAV: Array<{
     label: "Receiving & QC",
     icon: "receiving",
   },
-  { key: "rental", href: "/rental", label: "Rental", icon: "rental" },
+  { key: "rental", href: "/rental", label: "Dispatch", icon: "rental" },
   {
     key: "maintenance",
     href: "/maintenance",
@@ -50,6 +51,7 @@ const NAV: Array<{
     label: "Customer Service",
     icon: "service",
   },
+  { key: "finance", href: "/finance", label: "Finance", icon: "dashboard" },
   { key: "users", href: "/users", label: "User Accounts", icon: "users" },
 ];
 

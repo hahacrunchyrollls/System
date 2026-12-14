@@ -6,6 +6,9 @@ import { getDb } from "@/lib/db";
 import { canEdit } from "@/lib/roles";
 import type { FormState } from "@/lib/types";
 import { readId, readText } from "@/lib/validation";
+import { moveReservation, productAvailability } from "@/lib/atp";
+
+const CHANNELS = ["showroom", "phone", "social", "corporate"];
 
 const ORDER_STATUSES = [
   "pending",
@@ -30,6 +33,7 @@ export async function createOrderAction(
   }
 
   const customerId = readId(formData, "customerId", "Customer");
+  const channel = String(formData.get("channel") ?? "showroom");
   const deliveryDate = readText(formData, "deliveryDate", "Delivery date");
   const remarks = readText(formData, "remarks", "Remarks", {
     required: false,
@@ -38,6 +42,7 @@ export async function createOrderAction(
 
   const errors: Record<string, string> = {};
   if (customerId.error) errors.customerId = customerId.error;
+  if (!CHANNELS.includes(channel)) errors.channel = "Select a valid order channel.";
   if (deliveryDate.error) errors.deliveryDate = deliveryDate.error;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate.value)) {
     errors.deliveryDate = "Select a valid delivery date.";
@@ -89,16 +94,31 @@ export async function createOrderAction(
   }
 
   for (const line of lines) {
-    const [material] = await db<[{ material_id: number }?]>`
-      select material_id from materials where material_id = ${line.materialId}
+    const [product] = await db<[{ material_id: number; kind: string }?]>`
+      select material_id, kind from materials
+      where material_id = ${line.materialId} and kind = 'product' and status = 'active'
     `;
-    if (!material) {
+    if (!product) {
       return {
         ok: false,
-        message: "One of the selected materials no longer exists.",
-        errors: { items: "Refresh the page and select the materials again." },
+        message: "One of the selected products no longer exists.",
+        errors: { items: "Refresh the page and select the products again." },
       };
     }
+  }
+
+  // Real-time ATP: a line may not exceed the complete kits available right now.
+  const availability = await productAvailability(lines.map((l) => l.materialId));
+  const short = lines.find(
+    (line) => line.quantity > (availability.get(line.materialId) ?? 0),
+  );
+  if (short) {
+    return {
+      ok: false,
+      message:
+        "A selected product does not have enough uncommitted stock to promise this quantity. Confirm the order once stock is replenished or lower the quantity.",
+      errors: { items: "Requested quantity exceeds available-to-promise stock." },
+    };
   }
 
   const [{ next }] = await db<[{ next: number }]>`
@@ -109,19 +129,20 @@ export async function createOrderAction(
   await db.begin(async (tx) => {
     const [{ order_id: orderId }] = await tx<[{ order_id: number }]>`
       insert into orders
-        (order_code, customer_id, order_date, requested_delivery_date, status, remarks, created_by)
+        (order_code, customer_id, order_date, requested_delivery_date, status, channel, remarks, created_by)
       values (${orderCode}, ${customerId.value}, current_date, ${deliveryDate.value},
-              'pending', ${remarks.value}, ${user.user_id})
+              'pending', ${channel}, ${remarks.value}, ${user.user_id})
       returning order_id
     `;
 
     for (const line of lines) {
-      const [material] = await tx<[{ unit: string }]>`
-        select unit from materials where material_id = ${line.materialId}
+      const [material] = await tx<[{ unit: string; unit_price: number }]>`
+        select unit, unit_price from materials where material_id = ${line.materialId}
       `;
       await tx`
-        insert into order_items (order_id, material_id, quantity, unit)
-        values (${orderId}, ${line.materialId}, ${line.quantity}, ${material.unit})
+        insert into order_items (order_id, material_id, quantity, unit, unit_price)
+        values (${orderId}, ${line.materialId}, ${line.quantity}, ${material.unit},
+                ${material.unit_price})
       `;
     }
   });
@@ -151,16 +172,55 @@ export async function updateOrderStatusAction(
   }
 
   const db = getDb();
-  const [order] = await db<[{ order_code: string }?]>`
-    select order_code from orders where order_id = ${orderId.value}
+  const [order] = await db<[{ order_code: string; status: string }?]>`
+    select order_code, status from orders where order_id = ${orderId.value}
   `;
   if (!order) return { ok: false, message: "That order no longer exists." };
 
-  await db`
-    update orders set status = ${status} where order_id = ${orderId.value}
-  `;
+  const previous = order.status;
+  if (previous === status) {
+    return { ok: true, message: `${order.order_code} is already ${status}.` };
+  }
+
+  const holdsStock = ["confirmed", "processing", "ready"].includes(previous);
+  const willHoldStock = ["confirmed", "processing", "ready"].includes(status);
+
+  // Reserve on the move to confirmed; release on cancellation; release and
+  // issue the goods on delivery. Anything else is a plain status change.
+  const reserve = !holdsStock && willHoldStock;
+  const release = holdsStock && !willHoldStock;
+  const deliver = status === "delivered";
+
+  if (reserve) {
+    const lines = await db<Array<{ material_id: number; quantity: number }>>`
+      select material_id, quantity from order_items where order_id = ${orderId.value}
+    `;
+    const availability = await productAvailability(lines.map((l) => l.material_id));
+    const short = lines.find(
+      (line) => line.quantity > (availability.get(line.material_id) ?? 0),
+    );
+    if (short) {
+      return {
+        ok: false,
+        message:
+          "Stock is no longer available to promise for this order. Replenish the components or reduce the quantity before confirming.",
+      };
+    }
+  }
+
+  if (reserve || release || deliver) {
+    await db.begin(async (tx) => {
+      if (reserve) await moveReservation(tx, orderId.value, 1);
+      if (release) await moveReservation(tx, orderId.value, -1);
+      if (deliver) await moveReservation(tx, orderId.value, -1, true);
+      await tx`update orders set status = ${status} where order_id = ${orderId.value}`;
+    });
+  } else {
+    await db`update orders set status = ${status} where order_id = ${orderId.value}`;
+  }
 
   revalidatePath("/orders");
   revalidatePath("/dashboard");
+  revalidatePath("/inventory");
   return { ok: true, message: `${order.order_code} status updated.` };
 }

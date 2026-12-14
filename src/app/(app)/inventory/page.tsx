@@ -15,6 +15,7 @@ export default async function InventoryPage() {
   const materials = await db<Material[]>`
     select m.material_id, m.item_code, m.description, m.category, m.unit,
            m.quantity, m.reorder_level, m.status, m.location_id,
+           m.kind, m.design, m.color, m.size, m.finish, m.reserved_quantity, m.unit_price,
            l.location_code, l.facility_name, l.storage_area
     from materials m
     join locations l on l.location_id = m.location_id
@@ -27,7 +28,9 @@ export default async function InventoryPage() {
     order by location_code
   `;
 
-  const activeCount = materials.filter((m) => m.status === "active").length;
+  const activeCount = materials.filter(
+    (m) => m.status === "active" && (m.kind ?? "component") === "component",
+  ).length;
   const lowStock = materials.filter(
     (m) => m.status === "active" && m.quantity <= m.reorder_level,
   ).length;
@@ -48,7 +51,7 @@ export default async function InventoryPage() {
         <StatCard
           label="Active items"
           value={activeCount}
-          hint={`${materials.length} material records in total`}
+          hint={`${activeCount} active component records`}
           tone="blue"
         />
         <StatCard

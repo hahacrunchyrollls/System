@@ -73,8 +73,8 @@ export default async function RentalPage() {
   return (
     <div className="animate-rise">
       <PageHeader
-        title="Production equipment rental & reservations"
-        subtitle="Check production equipment status and operator availability before confirming a reservation."
+        title="Dispatch & crew scheduling"
+        subtitle="Schedule deliveries and installations against road-ready vehicles, qualified installers and released stock."
       />
 
       <DemoNotice>
@@ -87,7 +87,7 @@ export default async function RentalPage() {
         <StatCard
           label="Available units"
           value={available}
-          hint="Cleared for production use"
+          hint="Road-ready and cleared"
           tone="green"
         />
         <StatCard

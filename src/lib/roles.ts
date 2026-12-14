@@ -8,7 +8,8 @@ export type Role =
   | "maintenance"
   | "hr"
   | "customer_service"
-  | "management";
+  | "management"
+  | "finance";
 
 export const ROLES: { value: Role; label: string; description: string }[] = [
   {
@@ -38,8 +39,8 @@ export const ROLES: { value: Role; label: string; description: string }[] = [
   },
   {
     value: "rental",
-    label: "Rental Coordinator",
-    description: "Production equipment reservations and availability",
+    label: "Dispatch Coordinator",
+    description: "Delivery and installation scheduling with fleet and crew readiness",
   },
   {
     value: "maintenance",
@@ -61,6 +62,11 @@ export const ROLES: { value: Role; label: string; description: string }[] = [
     label: "Management User",
     description: "Summary dashboards and operational reports (read-only)",
   },
+  {
+    value: "finance",
+    label: "Finance & Accounting",
+    description: "Billing, payables, inventory valuation and branch cost control",
+  },
 ];
 
 export const ROLE_LABELS: Record<Role, string> = Object.fromEntries(
@@ -70,6 +76,7 @@ export const ROLE_LABELS: Record<Role, string> = Object.fromEntries(
 export type ModuleKey =
   | "dashboard"
   | "orders"
+  | "customers"
   | "inventory"
   | "procurement"
   | "receiving"
@@ -77,7 +84,8 @@ export type ModuleKey =
   | "maintenance"
   | "employees"
   | "service"
-  | "users";
+  | "users"
+  | "finance";
 
 type Access = { view: Role[]; edit: Role[] };
 
@@ -94,6 +102,7 @@ export const ACCESS: Record<ModuleKey, Access> = {
       "hr",
       "customer_service",
       "management",
+      "finance",
     ],
     edit: [],
   },
@@ -106,6 +115,10 @@ export const ACCESS: Record<ModuleKey, Access> = {
       "management",
     ],
     edit: ["administrator", "sales"],
+  },
+  customers: {
+    view: ["administrator", "sales", "customer_service", "management"],
+    edit: ["administrator", "sales", "customer_service"],
   },
   inventory: {
     view: [
@@ -150,6 +163,10 @@ export const ACCESS: Record<ModuleKey, Access> = {
   users: {
     view: ["administrator"],
     edit: ["administrator"],
+  },
+  finance: {
+    view: ["administrator", "finance", "management"],
+    edit: ["administrator", "finance"],
   },
 };
 

@@ -44,6 +44,23 @@ npm start       # serve the production build
 
 Requires **Node.js 20 or later** (the project was developed on Node 24).
 
+## Core capabilities
+
+- **Omnichannel orders** — each order records its channel (showroom, telephone,
+  social, corporate) and its lines are finished-goods variants (design, colour,
+  size, finish) validated against the product catalog.
+- **Real-time ATP** — a line may not exceed the complete kits available from
+  uncommitted component stock. Confirming an order reserves the components of
+  its bill of materials; cancelling releases them; delivering issues the stock.
+- **Customer profiles** — create, edit and archive customers with type, e-mail
+  and address; orders and service tickets reference them.
+- **Component warehousing and QC** — received goods add stock only when an
+  inspection is accepted, so uninspected items stay out of ATP.
+- **Dispatch readiness** — reservations check equipment status and installer
+  qualification before a delivery/installation slot is committed.
+- **Finance view** — revenue, open pipeline, inventory valuation and order value
+  by channel, computed from the transactional tables.
+
 ## Deploy on Debian 13 (VPS)
 
 ### One-shot installer (`install.sh`)
@@ -180,20 +197,23 @@ src/
   app/
     (app)/                 protected route group (sidebar + role checks)
       dashboard/           live operational summaries
-      orders/              order entry + status tracking
-      inventory/           full CRUD (selected functional feature)
+      orders/              omnichannel order entry, ATP promise + status tracking
+      customers/           customer profile CRUD (showroom, corporate, project)
+      inventory/           components and finished-goods variants
       procurement/         suppliers, purchase requests, purchase orders
       receiving/           goods receiving + linked quality inspection
-      rental/              equipment availability + reservations
+      rental/              dispatch: fleet/crew readiness + reservations
       maintenance/         schedules, completion, inspection clearance
       employees/           qualifications + availability
       service/             complaints + replacement requests
+      finance/             revenue, pipeline, valuation, channel mix
       users/               administrator account management
     actions/               server actions (validation + authorization + Supabase)
     login/ register/       authentication screens
   components/              UI kit, icons, sidebar, auth shell
   lib/
-    db.ts                  schema, seed data, singleton connection
+    db.ts                  connection, demo seed (components, variants, BOM)
+    atp.ts                 available-to-promise + reservation moves
     auth.ts                scrypt passwords, signed session cookies, guards
     roles.ts               role model and module access matrix
     validation.ts          form field parsing helpers
